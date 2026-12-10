@@ -521,13 +521,13 @@ class CandleChartPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.width <= 0 || size.height <= 0) return;
-    final minPrice = candles.map((item) => item.low).reduce(math.min);
-    final maxPrice = candles.map((item) => item.high).reduce(math.max);
+    final minPrice = candles.map((item) => item.low).reduce((a, b) => a < b ? a : b);
+    final maxPrice = candles.map((item) => item.high).reduce((a, b) => a > b ? a : b);
     final range = (maxPrice - minPrice).abs() < 0.0000001 ? 1.0 : maxPrice - minPrice;
     const padding = 10.0;
     final chartHeight = size.height - padding * 2;
     final slot = size.width / candles.length;
-    final bodyWidth = math.max(2.0, math.min(9.0, slot * 0.62));
+    final bodyWidth = math.max(2.0, math.min(9.0, slot * 0.62)).toDouble();
     double y(double price) => padding + ((maxPrice - price) / range) * chartHeight;
 
     final wickPaint = Paint()..strokeWidth = 1.2;
@@ -540,8 +540,8 @@ class CandleChartPainter extends CustomPainter {
       wickPaint.color = color;
       bodyPaint.color = color;
       canvas.drawLine(Offset(x, y(candle.high)), Offset(x, y(candle.low)), wickPaint);
-      final top = math.min(y(candle.open), y(candle.close));
-      final height = math.max(1.5, (y(candle.open) - y(candle.close)).abs());
+      final top = math.min(y(candle.open), y(candle.close)).toDouble();
+      final height = math.max(1.5, (y(candle.open) - y(candle.close)).abs()).toDouble();
       canvas.drawRect(Rect.fromLTWH(x - bodyWidth / 2, top, bodyWidth, height), bodyPaint);
     }
   }
