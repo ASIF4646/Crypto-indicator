@@ -27,4 +27,6 @@ jobs:
         run: python -m compileall -q app
       - name: Run indicator tests
         working-directory: backend
+        env:
+          PYTHONPATH: .
         run: pytest -q
