@@ -48,6 +48,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install unzip required by Flutter SDK setup
+        shell: pwsh
+        run: |
+          choco install unzip --no-progress -y
+          "C:\ProgramData\chocolatey\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
