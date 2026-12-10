@@ -1,9 +1,81 @@
 # MarketPilot AI
 
-Cross-platform market intelligence app for Windows and Android.
+Installable market-intelligence application for Windows 10/11 and Android. Flutter client, Python/FastAPI backend.
 
-This repository is being developed in the `development` branch. The first milestone focuses on a reliable BTC/ETH market-data dashboard, candle data, technical indicators, and a safe API foundation.
+## Current development milestone
 
-**Important:** the project does not currently provide validated future-price predictions, guaranteed up/down percentages, or automatic live trading. Prediction probabilities and expected move percentages must only be enabled after historical data collection, walk-forward backtesting, and probability calibration.
+- BTCUSDT and ETHUSDT public market overview from Binance.
+- OHLCV candlesticks for 1m, 5m, 15m, 1h, 4h and 1d intervals.
+- EMA 20/50, RSI 14, MACD and a recent technical-trend description.
+- Client refreshes the dashboard every 60 seconds.
+- Responsive dark interface for desktop and mobile.
+- GitHub Actions workflows for Windows and Android build artifacts.
 
-See the project README in the development branch for setup and roadmap.
+## Prediction integrity
+
+The app does not invent future returns or unvalidated up/down probabilities. A technical trend label is not a forecast. Expected upside/downside percentages and calibrated probabilities will only be enabled after historical data collection, clearly defined forecast targets, walk-forward backtesting, probability calibration and paper-trading validation. Live order execution is not included.
+
+## Requirements
+
+- Python 3.11+
+- Flutter stable (Dart 3.4+)
+- Windows builds: Visual Studio 2022 with Desktop development with C++
+- Android builds: Android Studio and Android SDK
+
+## Run the API locally (Windows PowerShell)
+
+    cd backend
+    py -3.11 -m venv .venv
+    .\\.venv\\Scripts\\Activate.ps1
+    pip install -r requirements-dev.txt
+    uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+Health check: http://127.0.0.1:8000/api/v1/health
+
+## Run the Flutter app on Windows
+
+In another PowerShell window:
+
+    cd frontend
+    flutter create --platforms=windows .
+    flutter pub get
+    flutter run -d windows
+
+The Windows app uses the local API at http://127.0.0.1:8000 by default.
+
+## Run on Android
+
+For an emulator:
+
+    cd frontend
+    flutter create --platforms=android .
+    flutter pub get
+    flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8000
+
+For a physical phone, deploy the API behind HTTPS and set API_BASE_URL at build time:
+
+    flutter build apk --release --dart-define=API_BASE_URL=https://YOUR-API-DOMAIN
+
+The Android package built by CI needs API_BASE_URL configured before it can retrieve live data. Do not expose the development server directly to the public internet.
+
+## Build installable packages
+
+    flutter build windows --release
+    flutter build apk --release --dart-define=API_BASE_URL=https://YOUR-API-DOMAIN
+
+GitHub Actions builds both platforms and uploads workflow artifacts on pushes to development or main.
+
+## API endpoints
+
+- GET /api/v1/health
+- GET /api/v1/market/overview
+- GET /api/v1/market/klines?symbol=BTCUSDT&interval=1m&limit=100
+- GET /api/v1/analysis/technical?symbol=BTCUSDT&interval=1h
+- GET /api/v1/analysis/prediction?symbol=BTCUSDT&horizon=1h
+- GET /api/v1/news
+
+Prediction and news endpoints currently return explicit not-configured statuses.
+
+## Security
+
+Never put exchange secrets or provider API keys in Flutter source code. Keep credentials on the backend. Use HTTPS, authentication, rate limiting, logging and restricted CORS before public deployment. Public market data can be delayed, incomplete or unavailable.
