@@ -24,7 +24,7 @@ jobs:
         run: flutter create --platforms=android .
       - name: Add Android internet permission for release builds
         working-directory: frontend
-        run: python -c "from pathlib import Path; p=Path('android/app/src/main/AndroidManifest.xml'); s=p.read_text(); marker='<application'; permission='<uses-permission android:name=\"android.permission.INTERNET\" />\\n    '; p.write_text(s.replace(marker, permission + marker, 1) if 'android.permission.INTERNET' not in s else s)"
+        run: python -c "from pathlib import Path; p=Path('android/app/src/main/AndroidManifest.xml'); s=p.read_text(); marker='<application'; permission='<uses-permission android:name=\"android.permission.INTERNET\" />\n    '; p.write_text(s.replace(marker, permission + marker, 1) if 'android.permission.INTERNET' not in s else s)"
       - name: Install dependencies
         working-directory: frontend
         run: flutter pub get
