@@ -41,7 +41,7 @@ In another PowerShell window:
     flutter pub get
     flutter run -d windows
 
-The Windows app uses the local API at http://127.0.0.1:8000 by default.
+When API_BASE_URL is not set, both Windows and Android clients fetch public BTC/ETH market data directly from Binance over HTTPS. If API_BASE_URL is set at build time, the client uses that FastAPI backend instead.
 
 ## Run on Android
 
@@ -61,9 +61,9 @@ The Android package built by CI needs API_BASE_URL configured before it can retr
 ## Build installable packages
 
     flutter build windows --release
-    flutter build apk --release --dart-define=API_BASE_URL=https://YOUR-API-DOMAIN
+    flutter build apk --release
 
-GitHub Actions builds both platforms and uploads workflow artifacts on pushes to development or main.
+Optionally add --dart-define=API_BASE_URL=https://YOUR-API-DOMAIN to use the hosted FastAPI backend. GitHub Actions builds both platforms and uploads workflow artifacts on pushes to development or main.
 
 ## API endpoints
 
