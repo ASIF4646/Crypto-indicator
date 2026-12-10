@@ -50,20 +50,16 @@ For an emulator:
     cd frontend
     flutter create --platforms=android .
     flutter pub get
-    flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8000
+    flutter run -d emulator-5554
 
-For a physical phone, deploy the API behind HTTPS and set API_BASE_URL at build time:
-
-    flutter build apk --release --dart-define=API_BASE_URL=https://YOUR-API-DOMAIN
-
-The Android package built by CI needs API_BASE_URL configured before it can retrieve live data. Do not expose the development server directly to the public internet.
+For basic BTC/ETH prices, candles and local technical indicators, the app connects directly to Binance and does not need a separate API server. The Android main manifest must include the INTERNET permission for release builds. For advanced server-side services, optionally deploy the FastAPI backend behind HTTPS and set API_BASE_URL at build time. Do not expose the development server directly to the public internet.
 
 ## Build installable packages
 
     flutter build windows --release
     flutter build apk --release
 
-Optionally add --dart-define=API_BASE_URL=https://YOUR-API-DOMAIN to use the hosted FastAPI backend. GitHub Actions builds both platforms and uploads workflow artifacts on pushes to development or main.
+GitHub Actions produces a Windows Setup EXE, a portable Windows ZIP and an Android APK. When a workflow run finishes, download them from its Artifacts section. Optionally add --dart-define=API_BASE_URL=https://YOUR-API-DOMAIN to use the hosted FastAPI backend.
 
 ## API endpoints
 
