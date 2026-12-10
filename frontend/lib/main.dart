@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -136,7 +135,7 @@ double? _rsi(List<double> values, int period) {
 
 List<double?> _emaSeries(List<double> values, int period) {
   if (values.length < period) return List<double?>.filled(values.length, null);
-  final output = List<double?>.filled(period - 1, null);
+  final output = List<double?>.filled(period - 1, null, growable: true);
   final multiplier = 2.0 / (period + 1.0);
   var current = values.take(period).reduce((a, b) => a + b) / period;
   output.add(current);
