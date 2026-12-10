@@ -22,12 +22,18 @@ jobs:
       - name: Generate Android platform files
         working-directory: frontend
         run: flutter create --platforms=android .
+      - name: Add Android internet permission for release builds
+        working-directory: frontend
+        run: python -c "from pathlib import Path; p=Path('android/app/src/main/AndroidManifest.xml'); s=p.read_text(); marker='<application'; permission='<uses-permission android:name=\"android.permission.INTERNET\" />\\n    '; p.write_text(s.replace(marker, permission + marker, 1) if 'android.permission.INTERNET' not in s else s)"
       - name: Install dependencies
         working-directory: frontend
         run: flutter pub get
       - name: Analyze
         working-directory: frontend
         run: flutter analyze --no-pub
+      - name: Run Flutter smoke test
+        working-directory: frontend
+        run: flutter test --no-pub
       - name: Build APK
         working-directory: frontend
         run: flutter build apk --release
@@ -54,6 +60,9 @@ jobs:
       - name: Analyze
         working-directory: frontend
         run: flutter analyze --no-pub
+      - name: Run Flutter smoke test
+        working-directory: frontend
+        run: flutter test --no-pub
       - name: Build Windows app
         working-directory: frontend
         run: flutter build windows --release
