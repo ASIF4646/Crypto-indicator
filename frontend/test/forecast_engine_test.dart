@@ -17,10 +17,10 @@ void main() {
       candles: List<ForecastCandle>.generate(
         100,
         (index) => ForecastCandle(
-          open: 100 + index,
-          high: 101 + index,
-          low: 99 + index,
-          close: 100 + index,
+          open: 100.0 + index,
+          high: 101.0 + index,
+          low: 99.0 + index,
+          close: 100.0 + index,
           volume: 1000,
         ),
       ),
