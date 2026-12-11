@@ -33,6 +33,14 @@ Deno.serve(async (request) => {
   const { data: authData, error: authError } = await authClient.auth.getUser();
   if (authError || !authData.user) return respond({ error: "unauthorized" }, 401);
 
+  const { data: withinBudget, error: budgetError } = await authClient.rpc(
+    "consume_provider_api_request",
+    { p_provider: "marketnews", p_daily_limit: 40 },
+  );
+  if (budgetError || withinBudget !== true) {
+    return respond({ error: "daily_provider_quota_exhausted" }, 429);
+  }
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();
