@@ -31,13 +31,18 @@
 - [ ] Add secure recovery-code export/import and account data export/delete flow
 
 ## Phase 4 — Global markets, fundamentals and news
-- [ ] Select a licensed global equities market-data provider
-- [ ] Add exchange/symbol search, exchange calendars, timezone and delayed/live-data labels
-- [ ] Add global stock candlesticks and technical indicators
-- [ ] Add provider-backed fundamentals with source attribution and update timestamps
-- [ ] Select a licensed news provider and implement source-linked news/sentiment
-- [ ] Add user-controlled Windows and Android news/price notifications
-- [ ] Keep provider API secrets out of the app binary; use a secure per-user key vault or a protected provider gateway
+- [x] Select Twelve Data for personal/internal use and add a server-side provider adapter
+- [x] Add exchange/symbol search and global stock quote/candlestick UI
+- [ ] Add exchange calendars, timezone and delayed/live-data labels
+- [x] Add provider-backed global stock candlesticks
+- [ ] Add stock-specific technical indicator calculations
+- [x] Add expandable provider-backed fundamentals sections
+- [ ] Normalize fundamental ratios/financial statements and add source timestamps
+- [x] Select MarketNewsAPI and add authenticated server-side news proxy
+- [x] Add stock/crypto/forex/macro news feed
+- [x] Add opt-in Windows/Android local news notifications while app is active
+- [ ] Add push delivery when the app is closed
+- [x] Keep provider API secrets in Supabase Edge Function secrets, never in app binaries
 
 ## Phase 5 — Controlled trading research
 - [ ] Add paper-trading ledger with fees, spread and slippage assumptions
@@ -49,5 +54,5 @@
 ## Not ready for production yet
 - Forecast performance has not been established in real-time paper trading.
 - Cross-device sync needs the user's Supabase project and independent security tests.
-- Global equities, fundamentals, licensed news and notifications are not implemented yet.
+- Global equities, fundamentals and news need the user's provider accounts, plan entitlements and server-side secrets; the UI/proxy is implemented but not activated.
 - No live order execution.
