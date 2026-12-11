@@ -232,7 +232,8 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _forecastLoading = false;
   String? _forecastError;
   late final HistoryVault _historyVault;
-  late final EncryptedHistoryStore _historyStore;
+  late EncryptedHistoryStore _historyStore;
+  String _historyScope = 'guest';
   SecretKey? _localHistoryKey;
   String? _deviceId;
   bool _historyReady = false;
@@ -242,8 +243,7 @@ class _DashboardPageState extends State<DashboardPage> {
   void initState() {
     super.initState();
     _historyVault = HistoryVault(supabase: widget.supabaseClient);
-    _historyStore = EncryptedHistoryStore(_historyVault);
-    unawaited(_initializeLocalHistory());
+    unawaited(_reloadHistoryForCurrentAccount());
     _refresh();
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _refresh());
   }
@@ -379,13 +379,17 @@ class _DashboardPageState extends State<DashboardPage> {
     'volume': item.volume,
   };
 
-  Future<void> _initializeLocalHistory() async {
+  Future<void> _reloadHistoryForCurrentAccount() async {
+    final scope = widget.supabaseClient?.auth.currentUser?.id ?? 'guest';
     try {
-      final key = await _historyVault.loadOrCreateLocalKey();
+      final key = await _historyVault.loadOrCreateLocalKey(scopeId: scope);
       final deviceId = await _historyVault.loadOrCreateDeviceId();
-      await _historyStore.readAll(key);
+      final store = EncryptedHistoryStore(_historyVault, scopeId: scope);
+      await store.readAll(key);
       if (!mounted) return;
       setState(() {
+        _historyScope = scope;
+        _historyStore = store;
         _localHistoryKey = key;
         _deviceId = deviceId;
         _historyReady = true;
@@ -396,7 +400,7 @@ class _DashboardPageState extends State<DashboardPage> {
         final sync = PrivateHistorySyncService(
           client: widget.supabaseClient!,
           vault: _historyVault,
-          localStore: _historyStore,
+          localStore: store,
         );
         await sync.sync(
           localKey: key,
@@ -474,6 +478,7 @@ class _DashboardPageState extends State<DashboardPage> {
         historyStore: _historyStore,
         localKey: key,
         deviceId: deviceId,
+        onAccountChanged: _reloadHistoryForCurrentAccount,
       ),
     ));
   }
