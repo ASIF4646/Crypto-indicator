@@ -19,7 +19,7 @@ class EncryptedHistoryStore {
   Future<File> _historyFile() async {
     final directory = await getApplicationSupportDirectory();
     await directory.create(recursive: true);
-    return File('\${directory.path}\${Platform.pathSeparator}$_fileName');
+    return File('${directory.path}${Platform.pathSeparator}$_fileName');
   }
 
   Future<List<Map<String, dynamic>>> readAll(SecretKey localKey) async {
