@@ -494,7 +494,6 @@ class _DashboardPageState extends State<DashboardPage> {
       builder: (_) => AccountSyncPage(
         client: widget.supabaseClient,
         vault: _historyVault,
-        historyStore: _historyStore,
         localKey: key,
         deviceId: deviceId,
         onAccountChanged: _reloadHistoryForCurrentAccount,
