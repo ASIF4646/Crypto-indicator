@@ -10,16 +10,18 @@ import 'history_vault.dart';
 
 /// Encrypted on-device history. The file contains only an AES-GCM envelope.
 class EncryptedHistoryStore {
-  EncryptedHistoryStore(this.vault);
+  EncryptedHistoryStore(this.vault, {this.scopeId = 'guest'});
 
   final HistoryVault vault;
-  static const String _fileName = 'marketpilot_history_v1.enc';
+  final String scopeId;
   static const int _maximumRecords = 5000;
 
   Future<File> _historyFile() async {
     final directory = await getApplicationSupportDirectory();
     await directory.create(recursive: true);
-    return File('${directory.path}${Platform.pathSeparator}$_fileName');
+    final safeScope = scopeId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final fileName = 'marketpilot_history_v1_' + safeScope + '.enc';
+    return File('${directory.path}${Platform.pathSeparator}' + fileName);
   }
 
   Future<List<Map<String, dynamic>>> readAll(SecretKey localKey) async {
