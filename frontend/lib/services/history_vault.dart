@@ -130,10 +130,10 @@ class HistoryVault {
     return SecretKey(base64Decode(value));
   }
 
-  Future<void> forgetSavedAccountKey() async {
-    final user = _supabase?.auth.currentUser;
-    if (user != null) {
-      await _secureStorage.delete(key: _accountKeyName(user.id));
+  Future<void> forgetSavedAccountKey({String? userId}) async {
+    final id = userId ?? _supabase?.auth.currentUser?.id;
+    if (id != null) {
+      await _secureStorage.delete(key: _accountKeyName(id));
     }
   }
 
