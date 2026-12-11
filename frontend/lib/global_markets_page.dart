@@ -372,8 +372,8 @@ class _StockCandlePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.width <= 0 || size.height <= 0) return;
-    final minPrice = candles.map((item) => item.low).reduce(math.min).toDouble();
-    final maxPrice = candles.map((item) => item.high).reduce(math.max).toDouble();
+    final minPrice = candles.map((item) => item.low).reduce((a, b) => a < b ? a : b);
+    final maxPrice = candles.map((item) => item.high).reduce((a, b) => a > b ? a : b);
     final range = (maxPrice - minPrice).abs() < 1e-8 ? 1.0 : maxPrice - minPrice;
     const padding = 8.0;
     final chartHeight = size.height - padding * 2;
