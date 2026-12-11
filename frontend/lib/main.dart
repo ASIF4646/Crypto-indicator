@@ -2,26 +2,38 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-const String _apiOverride = String.fromEnvironment('API_BASE_URL');
+import 'account_sync_page.dart';
+import 'history_page.dart';
+import 'services/forecast_engine.dart';
+import 'services/history_sync_service.dart';
+import 'services/history_vault.dart';
+
 const String _binanceBase = 'https://data-api.binance.vision/api/v3';
+const String _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const String _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-String get _apiBase {
-  if (_apiOverride.endsWith('/')) return _apiOverride.substring(0, _apiOverride.length - 1);
-  return _apiOverride;
-}
-
-bool get _useDirectBinance => _apiBase.isEmpty;
-
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MarketPilotApp());
+  if (_supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty) {
+    await Supabase.initialize(url: _supabaseUrl, anonKey: _supabaseAnonKey);
+  }
+  runApp(MarketPilotApp(
+    supabaseClient: _supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty
+        ? Supabase.instance.client
+        : null,
+  ));
 }
 
 class MarketPilotApp extends StatelessWidget {
-  const MarketPilotApp({super.key});
+  const MarketPilotApp({super.key, this.supabaseClient});
+
+  final SupabaseClient? supabaseClient;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +50,7 @@ class MarketPilotApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const DashboardPage(),
+      home: DashboardPage(supabaseClient: supabaseClient),
     );
   }
 }
@@ -197,7 +209,9 @@ Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  const DashboardPage({super.key, this.supabaseClient});
+
+  final SupabaseClient? supabaseClient;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -214,10 +228,22 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _refreshing = false;
   DateTime? _lastUpdated;
   Timer? _timer;
+  final Map<String, ForecastResult> _forecasts = {};
+  bool _forecastLoading = false;
+  String? _forecastError;
+  late final HistoryVault _historyVault;
+  late final EncryptedHistoryStore _historyStore;
+  SecretKey? _localHistoryKey;
+  String? _deviceId;
+  bool _historyReady = false;
+  String? _historyError;
 
   @override
   void initState() {
     super.initState();
+    _historyVault = HistoryVault(supabase: widget.supabaseClient);
+    _historyStore = EncryptedHistoryStore(_historyVault);
+    unawaited(_initializeLocalHistory());
     _refresh();
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _refresh());
   }
@@ -227,8 +253,6 @@ class _DashboardPageState extends State<DashboardPage> {
     _timer?.cancel();
     super.dispose();
   }
-
-  Uri _backendUri(String path) => Uri.parse(_apiBase + path);
 
   Future<MarketTicker> _fetchDirectTicker(String symbol) async {
     final response = await http.get(
@@ -240,9 +264,14 @@ class _DashboardPageState extends State<DashboardPage> {
     return MarketTicker.fromBinance(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
-  Future<List<Candle>> _fetchDirectCandles() async {
+  Future<List<Candle>> _fetchDirectCandles({
+    String? symbol,
+    String? interval,
+    int limit = 100,
+  }) async {
     final uri = Uri.parse(
-      _binanceBase + '/klines?symbol=' + _symbol + '&interval=' + _interval + '&limit=100',
+      _binanceBase + '/klines?symbol=' + (symbol ?? _symbol) +
+      '&interval=' + (interval ?? _interval) + '&limit=' + limit.toString(),
     );
     final response = await http.get(uri).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
@@ -253,51 +282,14 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _refresh() async {
+    if (_refreshing) return;
     if (mounted) setState(() => _refreshing = true);
     try {
-      List<MarketTicker> markets;
-      List<Candle> candles;
-      Map<String, dynamic>? technical;
-
-      if (_useDirectBinance) {
-        markets = await Future.wait(
-          ['BTCUSDT', 'ETHUSDT'].map(_fetchDirectTicker),
-        );
-        candles = await _fetchDirectCandles();
-        technical = _calculateTechnical(candles);
-      } else {
-        final response = await http.get(_backendUri('/api/v1/market/overview'))
-            .timeout(const Duration(seconds: 15));
-        if (response.statusCode != 200) {
-          throw Exception('Market API returned HTTP ' + response.statusCode.toString());
-        }
-        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-        markets = (decoded['markets'] as List<dynamic>)
-            .map((item) => MarketTicker.fromBackend(item as Map<String, dynamic>))
-            .toList();
-
-        final candleResponse = await http.get(_backendUri(
-          '/api/v1/market/klines?symbol=$_symbol&interval=$_interval&limit=100',
-        )).timeout(const Duration(seconds: 15));
-        if (candleResponse.statusCode != 200) {
-          throw Exception('Candle API returned HTTP ' + candleResponse.statusCode.toString());
-        }
-        final candleJson = jsonDecode(candleResponse.body) as Map<String, dynamic>;
-        candles = (candleJson['candles'] as List<dynamic>)
-            .map((item) => Candle.fromBackend(item as Map<String, dynamic>))
-            .toList();
-
-        try {
-          final result = await http.get(_backendUri(
-            '/api/v1/analysis/technical?symbol=$_symbol&interval=$_interval',
-          )).timeout(const Duration(seconds: 15));
-          if (result.statusCode == 200) {
-            technical = jsonDecode(result.body) as Map<String, dynamic>;
-          }
-        } catch (_) {
-          technical = null;
-        }
-      }
+      final markets = await Future.wait(
+        ['BTCUSDT', 'ETHUSDT'].map(_fetchDirectTicker),
+      );
+      final candles = await _fetchDirectCandles(limit: 100);
+      final technical = _calculateTechnical(candles);
 
       if (!mounted) return;
       setState(() {
@@ -309,6 +301,7 @@ class _DashboardPageState extends State<DashboardPage> {
         _loading = false;
         _refreshing = false;
       });
+      unawaited(_refreshForecasts());
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -317,6 +310,172 @@ class _DashboardPageState extends State<DashboardPage> {
         _refreshing = false;
       });
     }
+  }
+
+  Future<List<ForecastCandle>> _fetchForecastCandles(
+    String symbol,
+    String interval,
+  ) async {
+    final candles = await _fetchDirectCandles(
+      symbol: symbol,
+      interval: interval,
+      limit: 1000,
+    );
+    return candles.map((item) => ForecastCandle(
+      open: item.open,
+      high: item.high,
+      low: item.low,
+      close: item.close,
+      volume: item.volume,
+    )).toList();
+  }
+
+  Future<void> _refreshForecasts() async {
+    if (_forecastLoading) return;
+    final selectedSymbol = _symbol;
+    if (mounted) setState(() {
+      _forecastLoading = true;
+      _forecastError = null;
+    });
+    try {
+      final histories = await Future.wait([
+        _fetchForecastCandles(selectedSymbol, '1m'),
+        _fetchForecastCandles(selectedSymbol, '5m'),
+        _fetchForecastCandles(selectedSymbol, '1h'),
+      ]);
+      final payload = <String, dynamic>{
+        'candles': <String, dynamic>{
+          '1m': histories[0].map(_forecastCandleJson).toList(),
+          '5m': histories[1].map(_forecastCandleJson).toList(),
+          '1h': histories[2].map(_forecastCandleJson).toList(),
+        },
+      };
+      final raw = await compute(_computeForecasts, payload);
+      final results = raw.map((key, value) => MapEntry(
+        key,
+        ForecastResult.fromJson(Map<String, dynamic>.from(value as Map)),
+      ));
+      if (!mounted || selectedSymbol != _symbol) return;
+      setState(() {
+        _forecasts
+          ..clear()
+          ..addAll(results);
+      });
+      await _saveForecastSnapshot(selectedSymbol, results);
+    } catch (error) {
+      if (mounted && selectedSymbol == _symbol) {
+        setState(() => _forecastError = error.toString());
+      }
+    } finally {
+      if (mounted) setState(() => _forecastLoading = false);
+    }
+  }
+
+  Map<String, dynamic> _forecastCandleJson(ForecastCandle item) => {
+    'open': item.open,
+    'high': item.high,
+    'low': item.low,
+    'close': item.close,
+    'volume': item.volume,
+  };
+
+  Future<void> _initializeLocalHistory() async {
+    try {
+      final key = await _historyVault.loadOrCreateLocalKey();
+      final deviceId = await _historyVault.loadOrCreateDeviceId();
+      await _historyStore.readAll(key);
+      if (!mounted) return;
+      setState(() {
+        _localHistoryKey = key;
+        _deviceId = deviceId;
+        _historyReady = true;
+        _historyError = null;
+      });
+      final accountKey = await _historyVault.loadSavedAccountKey();
+      if (accountKey != null && widget.supabaseClient?.auth.currentUser != null) {
+        final sync = PrivateHistorySyncService(
+          client: widget.supabaseClient!,
+          vault: _historyVault,
+          localStore: _historyStore,
+        );
+        await sync.sync(
+          localKey: key,
+          accountVaultKey: accountKey,
+          deviceId: deviceId,
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _historyError = error.toString());
+    }
+  }
+
+  Future<void> _saveForecastSnapshot(
+    String symbol,
+    Map<String, ForecastResult> results,
+  ) async {
+    final localKey = _localHistoryKey;
+    final deviceId = _deviceId;
+    if (!_historyReady || localKey == null || deviceId == null) return;
+    final record = <String, dynamic>{
+      'id': _historyStore.createRecordId(),
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'symbol': symbol,
+      'forecasts': results.map((key, value) => MapEntry(key, value.toJson())),
+    };
+    try {
+      await _historyStore.append(record, localKey);
+      final client = widget.supabaseClient;
+      if (client?.auth.currentUser != null) {
+        final accountKey = await _historyVault.loadSavedAccountKey();
+        if (accountKey != null) {
+          final sync = PrivateHistorySyncService(
+            client: client!,
+            vault: _historyVault,
+            localStore: _historyStore,
+          );
+          await sync.uploadRecord(
+            record: record,
+            accountVaultKey: accountKey,
+            deviceId: deviceId,
+          );
+        }
+      }
+    } catch (_) {
+      // Keep the local snapshot. Cloud sync can be retried from Account & Sync.
+    }
+  }
+
+  void _openHistory() {
+    final key = _localHistoryKey;
+    if (key == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_historyError ?? 'Local history is initializing.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => HistoryPage(store: _historyStore, localKey: key),
+    ));
+  }
+
+  void _openAccountSync() {
+    final key = _localHistoryKey;
+    final deviceId = _deviceId;
+    if (key == null || deviceId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_historyError ?? 'Secure storage is initializing.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => AccountSyncPage(
+        client: widget.supabaseClient,
+        vault: _historyVault,
+        historyStore: _historyStore,
+        localKey: key,
+        deviceId: deviceId,
+      ),
+    ));
   }
 
   void _selectMarket(String symbol) {
@@ -365,7 +524,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         const SizedBox(height: 12),
                         _indicatorCard(wide),
                         const SizedBox(height: 24),
-                        _sectionTitle('AI prediction desk', 'Forecasts are locked until model validation'),
+                        _sectionTitle('AI prediction desk', 'On-device research forecasts · 1-minute market refresh'),
                         const SizedBox(height: 12),
                         _predictionCard(),
                         const SizedBox(height: 24),
@@ -411,6 +570,16 @@ class _DashboardPageState extends State<DashboardPage> {
             Text('Updated ' + _lastUpdated!.toLocal().toString().substring(11, 19),
                 style: const TextStyle(color: Color(0xFF9BAAC3), fontSize: 12)),
           IconButton(
+            tooltip: 'Private analysis history',
+            onPressed: _openHistory,
+            icon: const Icon(Icons.history_rounded),
+          ),
+          IconButton(
+            tooltip: 'Private account and device sync',
+            onPressed: _openAccountSync,
+            icon: const Icon(Icons.account_circle_outlined),
+          ),
+          IconButton(
             tooltip: 'Refresh market data',
             onPressed: _refreshing ? null : _refresh,
             icon: _refreshing
@@ -424,9 +593,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final hasError = _error != null;
     final message = hasError
         ? _error!
-        : (_useDirectBinance
-            ? 'Connected directly to Binance public data · auto-refresh enabled'
-            : 'Connected to MarketPilot API · auto-refresh enabled');
+        : 'Connected directly to Binance public data · analysis runs on this device';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -593,35 +760,106 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
       );
 
-  Widget _predictionCard() => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(17),
-        decoration: BoxDecoration(
-          color: const Color(0xFF242B3A),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFF515B70)),
-        ),
-        child: const Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.lock_outline_rounded, color: Color(0xFFFFC56E), size: 25),
-            SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Predictions not enabled yet', style: TextStyle(fontWeight: FontWeight.w700)),
-                  SizedBox(height: 6),
-                  Text(
-                    'Up/down probability and expected percentage movement will appear only after the forecasting model passes historical and out-of-sample validation. No made-up signals are shown.',
-                    style: TextStyle(color: Color(0xFFB5C0D1), fontSize: 12, height: 1.4),
-                  ),
-                ],
+  Widget _predictionCard() {
+    if (_forecastLoading && _forecasts.isEmpty) {
+      return _emptyCard('Downloading historical candles and calculating on-device forecasts…');
+    }
+    if (_forecastError != null && _forecasts.isEmpty) {
+      return _emptyCard('Forecast data unavailable: ' + _forecastError!);
+    }
+    if (_forecasts.isEmpty) {
+      return _emptyCard('Forecasts are preparing. A reliable signal will only appear after out-of-sample testing.');
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _panelDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Forecast horizons', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
-            ),
-          ],
+              if (_forecastLoading)
+                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+              IconButton(
+                tooltip: 'Recalculate forecasts',
+                onPressed: _forecastLoading ? null : _refreshForecasts,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const Text(
+            'Probabilities are shown only when the model beats a constant baseline on a held-out time period. Otherwise the app reports no reliable signal.',
+            style: TextStyle(color: Color(0xFF91A0B8), fontSize: 11, height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          for (final horizon in ForecastHorizon.all)
+            if (_forecasts[horizon.label] != null)
+              _forecastTile(_forecasts[horizon.label]!),
+        ],
+      ),
+    );
+  }
+
+  Widget _forecastTile(ForecastResult result) {
+    final title = result.horizon.label;
+    if (result.status == ForecastStatus.insufficientHistory) {
+      return ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: Text(
+          'Insufficient historical samples · train ' +
+          result.trainingSamples.toString() +
+          ' · validation ' + result.validationSamples.toString() +
+          ' · test ' + result.testSamples.toString(),
         ),
+        trailing: const Icon(Icons.hourglass_empty, color: Color(0xFFFFC56E)),
       );
+    }
+    if (!result.canDisplaySignal) {
+      return ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: Text(
+          'No reliable signal · test Brier ' +
+          _format(result.brierScore) +
+          ' vs baseline ' + _format(result.baselineBrierScore),
+        ),
+        trailing: const Icon(Icons.warning_amber_rounded, color: Color(0xFFFFC56E)),
+      );
+    }
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(title + ' · candidate'),
+      subtitle: Text(
+        'UP ' + _percent(result.upProbability) +
+        '  |  DOWN ' + _percent(result.downProbability) +
+        '\nExpected move ' + _signedPercent(result.expectedMovePct) +
+        '  |  Historical up avg +' + _format(result.expectedUpsidePct) +
+        '%  |  down avg -' + _format(result.expectedDownsidePct) +
+        '%\nTest accuracy ' + _percent(result.testAccuracy) +
+        '  |  Brier ' + _format(result.brierScore) +
+        '  |  Baseline improvement ' + _percent(result.reliabilityImprovementPct == null
+            ? null
+            : result.reliabilityImprovementPct! / 100.0),
+      ),
+      trailing: const Icon(Icons.trending_up, color: Color(0xFF43D6A0)),
+    );
+  }
+
+  String _percent(double? value) =>
+      value == null ? '—' : (value * 100).toStringAsFixed(1) + '%';
+
+  String _signedPercent(double? value) {
+    if (value == null) return '—';
+    return (value > 0 ? '+' : '') + value.toStringAsFixed(2) + '%';
+  }
 
   Widget _emptyCard(String message) => Container(
         width: double.infinity,
@@ -685,4 +923,30 @@ class CandleChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CandleChartPainter oldDelegate) => oldDelegate.candles != candles;
+}
+
+Map<String, dynamic> _computeForecasts(Map<String, dynamic> payload) {
+  final rawCandles = Map<String, dynamic>.from(payload['candles'] as Map);
+  final candlesByInterval = <String, List<ForecastCandle>>{};
+  for (final entry in rawCandles.entries) {
+    final rows = entry.value as List<dynamic>;
+    candlesByInterval[entry.key] = rows.map((item) {
+      final row = Map<String, dynamic>.from(item as Map);
+      return ForecastCandle(
+        open: (row['open'] as num).toDouble(),
+        high: (row['high'] as num).toDouble(),
+        low: (row['low'] as num).toDouble(),
+        close: (row['close'] as num).toDouble(),
+        volume: (row['volume'] as num).toDouble(),
+      );
+    }).toList();
+  }
+  const engine = OnDeviceForecastEngine();
+  return {
+    for (final horizon in ForecastHorizon.all)
+      horizon.label: engine.forecast(
+        candles: candlesByInterval[horizon.interval] ?? const <ForecastCandle>[],
+        horizon: horizon,
+      ).toJson(),
+  };
 }
