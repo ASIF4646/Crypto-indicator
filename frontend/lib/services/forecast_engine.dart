@@ -194,12 +194,12 @@ class OnDeviceForecastEngine {
     )).toList();
     final scaledValidation = validation.map((item) => _Example(
       scaler.transform(item.features),
-      item.up ? 1.0 : 0.0,
+      item.label,
       item.returnPct,
     )).toList();
     final scaledTest = test.map((item) => _Example(
       scaler.transform(item.features),
-      item.up ? 1.0 : 0.0,
+      item.label,
       item.returnPct,
     )).toList();
 
