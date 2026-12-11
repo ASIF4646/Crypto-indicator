@@ -39,6 +39,22 @@ class _AccountSyncPageState extends State<AccountSyncPage> {
   User? get _user => _client?.auth.currentUser;
 
   @override
+  void initState() {
+    super.initState();
+    _loadSavedVaultKey();
+  }
+
+  Future<void> _loadSavedVaultKey() async {
+    if (_user == null) return;
+    try {
+      final saved = await widget.vault.loadSavedAccountKey();
+      if (mounted && saved != null) setState(() => _accountKey = saved);
+    } catch (_) {
+      // The user can unlock the vault manually if secure storage is unavailable.
+    }
+  }
+
+  @override
   void dispose() {
     _email.dispose();
     _password.dispose();
