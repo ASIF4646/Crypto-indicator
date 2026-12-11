@@ -13,6 +13,7 @@ class AccountSyncPage extends StatefulWidget {
     required this.historyStore,
     required this.localKey,
     required this.deviceId,
+    this.onAccountChanged,
   });
 
   final SupabaseClient? client;
@@ -20,6 +21,7 @@ class AccountSyncPage extends StatefulWidget {
   final EncryptedHistoryStore historyStore;
   final SecretKey localKey;
   final String deviceId;
+  final Future<void> Function()? onAccountChanged;
 
   @override
   State<AccountSyncPage> createState() => _AccountSyncPageState();
@@ -80,6 +82,7 @@ class _AccountSyncPageState extends State<AccountSyncPage> {
           _showMessage('Check your email to confirm the new account, then sign in.');
         } else {
           _showMessage('Account created. Now set your private vault passphrase.');
+          await widget.onAccountChanged?.call();
         }
       } else {
         await client.auth.signInWithPassword(
@@ -87,6 +90,7 @@ class _AccountSyncPageState extends State<AccountSyncPage> {
           password: _password.text,
         );
         _showMessage('Signed in. Unlock your encrypted history vault.');
+        await widget.onAccountChanged?.call();
       }
     } catch (error) {
       _showMessage('Account request failed: $error', error: true);
@@ -129,6 +133,7 @@ class _AccountSyncPageState extends State<AccountSyncPage> {
       );
       final after = await widget.historyStore.readAll(widget.localKey);
       _showMessage('Private sync complete. ${after.length} history records are available on this device (before sync: ${before.length}).');
+      await widget.onAccountChanged?.call();
     } catch (error) {
       _showMessage('Sync failed. Local history is unchanged where possible. $error', error: true);
     } finally {
@@ -144,6 +149,7 @@ class _AccountSyncPageState extends State<AccountSyncPage> {
       await client.auth.signOut();
       await widget.vault.forgetSavedAccountKey();
       if (mounted) setState(() => _accountKey = null);
+      await widget.onAccountChanged?.call();
       _showMessage('Signed out. Encrypted local history remains on this device.');
     } catch (error) {
       _showMessage('Sign out failed: $error', error: true);
