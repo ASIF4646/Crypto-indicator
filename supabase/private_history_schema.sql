@@ -60,3 +60,52 @@ create policy "users insert only their encrypted history"
 
 -- Deliberately no UPDATE or DELETE policy for immutable history events.
 -- Add a separately reviewed deletion flow before exposing cloud-history deletion.
+
+
+-- Shared daily budgets protect the provider keys from accidental overuse.
+-- The app's market-data gateway allows up to 700 Twelve Data calls/day;
+-- the news gateway allows up to 40 MarketNewsAPI calls/day (below the free
+-- provider quota, leaving headroom for dashboard/manual requests).
+create table if not exists public.provider_api_usage (
+  provider text not null,
+  usage_date date not null default current_date,
+  request_count integer not null default 0 check (request_count >= 0),
+  primary key (provider, usage_date)
+);
+
+alter table public.provider_api_usage enable row level security;
+revoke all on public.provider_api_usage from anon, authenticated;
+
+create or replace function public.consume_provider_api_request(
+  p_provider text,
+  p_daily_limit integer
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  updated_count integer;
+begin
+  if auth.uid() is null or p_provider not in ('twelvedata', 'marketnews') then
+    return false;
+  end if;
+  if p_daily_limit < 1 or p_daily_limit > 10000 then
+    return false;
+  end if;
+
+  insert into public.provider_api_usage (provider, usage_date, request_count)
+  values (p_provider, current_date, 1)
+  on conflict (provider, usage_date)
+  do update
+    set request_count = public.provider_api_usage.request_count + 1
+    where public.provider_api_usage.request_count < p_daily_limit
+  returning request_count into updated_count;
+
+  return updated_count is not null;
+end;
+$$;
+
+revoke all on function public.consume_provider_api_request(text, integer) from public, anon;
+grant execute on function public.consume_provider_api_request(text, integer) to authenticated;
