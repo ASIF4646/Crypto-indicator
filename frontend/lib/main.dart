@@ -16,6 +16,7 @@ import 'services/forecast_engine.dart';
 import 'services/history_sync_service.dart';
 import 'services/history_vault.dart';
 import 'services/notification_service.dart';
+import 'services/secure_auth_storage.dart';
 
 const String _binanceBase = 'https://data-api.binance.vision/api/v3';
 const String _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -24,7 +25,11 @@ const String _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (_supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(url: _supabaseUrl, anonKey: _supabaseAnonKey);
+    await Supabase.initialize(
+      url: _supabaseUrl,
+      anonKey: _supabaseAnonKey,
+      authOptions: FlutterAuthClientOptions(localStorage: SecureAuthStorage()),
+    );
   }
   await MarketNotificationService.instance.initialize();
   runApp(MarketPilotApp(
