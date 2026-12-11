@@ -18,11 +18,20 @@ class HistoryVault {
   static const int _pbkdf2Iterations = 250000;
   static const String _verificationText = 'MarketPilot private vault v1';
   static const String _localKeyName = 'marketpilot_local_history_key_v1';
+  static const String _deviceIdName = 'marketpilot_device_id_v1';
 
   final FlutterSecureStorage _secureStorage;
   final SupabaseClient? _supabase;
 
   final AesGcm _aes = AesGcm.with256bits();
+
+  Future<String> loadOrCreateDeviceId() async {
+    final existing = await _secureStorage.read(key: _deviceIdName);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final value = base64UrlEncode(_randomBytes(18)).replaceAll('=', '');
+    await _secureStorage.write(key: _deviceIdName, value: value);
+    return value;
+  }
 
   Future<SecretKey> loadOrCreateLocalKey() async {
     final existing = await _secureStorage.read(key: _localKeyName);
