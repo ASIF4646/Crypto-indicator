@@ -112,7 +112,7 @@ class _AccountSyncPageState extends State<AccountSyncPage> {
         deviceId: widget.deviceId,
       );
       final after = await widget.historyStore.readAll(widget.localKey);
-      _showMessage('Private sync complete. \${after.length} history records are available on this device (before sync: \${before.length}).');
+      _showMessage('Private sync complete. ${after.length} history records are available on this device (before sync: ${before.length}).');
     } catch (error) {
       _showMessage('Sync failed. Local history is unchanged where possible. $error', error: true);
     } finally {
@@ -200,7 +200,7 @@ class _AccountSyncPageState extends State<AccountSyncPage> {
                     : (_createAccount ? 'Create private account' : 'Sign in')),
               ),
             ] else ...[
-              _notice('Signed in as \${user.email ?? user.id}.'),
+              _notice('Signed in as ${user.email ?? user.id}.'),
               const SizedBox(height: 14),
               TextField(
                 controller: _vaultPassphrase,
