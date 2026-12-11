@@ -17,7 +17,7 @@ class HistoryVault {
   static const int _keyVersion = 1;
   static const int _pbkdf2Iterations = 250000;
   static const String _verificationText = 'MarketPilot private vault v1';
-  static const String _localKeyName = 'marketpilot_local_history_key_v1';
+  static const String _localKeyPrefix = 'marketpilot_local_history_key_v1_';
   static const String _deviceIdName = 'marketpilot_device_id_v1';
 
   final FlutterSecureStorage _secureStorage;
@@ -33,13 +33,14 @@ class HistoryVault {
     return value;
   }
 
-  Future<SecretKey> loadOrCreateLocalKey() async {
-    final existing = await _secureStorage.read(key: _localKeyName);
+  Future<SecretKey> loadOrCreateLocalKey({String scopeId = 'guest'}) async {
+    final keyName = _localKeyPrefix + scopeId;
+    final existing = await _secureStorage.read(key: keyName);
     if (existing != null) {
       return SecretKey(base64Decode(existing));
     }
     final bytes = _randomBytes(32);
-    await _secureStorage.write(key: _localKeyName, value: base64Encode(bytes));
+    await _secureStorage.write(key: keyName, value: base64Encode(bytes));
     return SecretKey(bytes);
   }
 
