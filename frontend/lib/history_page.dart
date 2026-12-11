@@ -54,7 +54,7 @@ class _HistoryPageState extends State<HistoryPage> {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text('History could not be opened: \${snapshot.error}'),
+                child: Text('History could not be opened: ${snapshot.error}'),
               ),
             );
           }
@@ -98,7 +98,7 @@ class _HistoryPageState extends State<HistoryPage> {
                         title: Text(entry.key),
                         subtitle: Text(
                           status == 'validatedCandidate'
-                              ? 'Up \${_percent(up)} · Down \${_percent(down)} · Expected \${_signedPercent(move)}'
+                              ? 'Up ${_percent(up)} · Down ${_percent(down)} · Expected ${_signedPercent(move)}'
                               : 'No reliable signal · $status',
                         ),
                       );
@@ -114,11 +114,11 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   String _percent(dynamic value) =>
-      value is num ? '\${(value * 100).toStringAsFixed(1)}%' : '—';
+      value is num ? '${(value * 100).toStringAsFixed(1)}%' : '—';
 
   String _signedPercent(dynamic value) {
     if (value is! num) return '—';
     final sign = value > 0 ? '+' : '';
-    return '$sign\${value.toStringAsFixed(2)}%';
+    return '$sign${value.toStringAsFixed(2)}%';
   }
 }
