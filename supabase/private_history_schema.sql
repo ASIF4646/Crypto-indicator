@@ -27,15 +27,21 @@ alter table public.private_history_events enable row level security;
 revoke all on public.private_vault_metadata from anon;
 revoke all on public.private_history_events from anon;
 
-grant select, insert, update on public.private_vault_metadata to authenticated;
+grant select, insert on public.private_vault_metadata to authenticated;
 grant select, insert on public.private_history_events to authenticated;
 
 drop policy if exists "users manage only their vault metadata" on public.private_vault_metadata;
-create policy "users manage only their vault metadata"
+drop policy if exists "users read only their vault metadata" on public.private_vault_metadata;
+drop policy if exists "users create only their vault metadata" on public.private_vault_metadata;
+create policy "users read only their vault metadata"
   on public.private_vault_metadata
-  for all
+  for select
   to authenticated
-  using (auth.uid() = user_id)
+  using (auth.uid() = user_id);
+create policy "users create only their vault metadata"
+  on public.private_vault_metadata
+  for insert
+  to authenticated
   with check (auth.uid() = user_id);
 
 drop policy if exists "users read only their encrypted history" on public.private_history_events;
