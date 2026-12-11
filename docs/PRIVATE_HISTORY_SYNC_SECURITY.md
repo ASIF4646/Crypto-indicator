@@ -13,7 +13,7 @@ Cross-device history sync is optional and private to the signed-in account. Ther
 1. **Account isolation:** Supabase Auth identifies the account. Every cloud row is owned by exactly one `auth.uid()`.
 2. **End-to-end encryption:** History is encrypted in the client before upload. The cloud stores ciphertext, not readable history records.
 3. **Key separation:** The vault passphrase is separate from the account password. A per-account salt is stored in a row protected by RLS. The client derives a 256-bit AES key with PBKDF2-HMAC-SHA256 (250,000 iterations).
-4. **Local protection:** The derived key is stored only in the operating system's secure credential store. History files are encrypted with AES-256-GCM.
+4. **Local protection:** The derived key and Supabase auth session are stored only in the operating system's secure credential store. History files are encrypted with AES-256-GCM. Guest history and each signed-in account use separate local files and separate local encryption keys.
 5. **Transport protection:** Supabase connections use HTTPS/TLS.
 6. **Least privilege:** The app uses only the Supabase publishable/anon key. No service-role key, exchange secret, or provider secret is embedded in the Windows or Android app.
 7. **No server dependency:** No request is sent to the user's Ubuntu/NetSpeed server for app operation.
@@ -48,7 +48,7 @@ For Android, use the same `--dart-define` values with `flutter build apk --relea
 - When the user enables sync, each history event is encrypted locally and uploaded as an opaque ciphertext record.
 - A second device signs into the same account and enters the same vault passphrase to decrypt and merge that account's events.
 - RLS prevents a different account from selecting, inserting, updating, or deleting those rows.
-- Signing out does not expose history. Local encrypted history remains on the device unless the user explicitly clears it.
+- Signing out does not expose history. Local encrypted history remains on the device unless the user explicitly clears it. Guest history is not silently copied into a newly signed-in account; this avoids accidental cross-account data disclosure.
 
 ## Supabase SQL schema
 
