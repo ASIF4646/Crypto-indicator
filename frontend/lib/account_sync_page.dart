@@ -10,14 +10,12 @@ class AccountSyncPage extends StatefulWidget {
     super.key,
     required this.client,
     required this.vault,
-    required this.localKey,
     required this.deviceId,
     this.onAccountChanged,
   });
 
   final SupabaseClient? client;
   final HistoryVault vault;
-  final SecretKey localKey;
   final String deviceId;
   final Future<void> Function()? onAccountChanged;
 
