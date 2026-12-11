@@ -10,7 +10,6 @@ class AccountSyncPage extends StatefulWidget {
     super.key,
     required this.client,
     required this.vault,
-    required this.historyStore,
     required this.localKey,
     required this.deviceId,
     this.onAccountChanged,
@@ -18,7 +17,6 @@ class AccountSyncPage extends StatefulWidget {
 
   final SupabaseClient? client;
   final HistoryVault vault;
-  final EncryptedHistoryStore historyStore;
   final SecretKey localKey;
   final String deviceId;
   final Future<void> Function()? onAccountChanged;
@@ -120,18 +118,24 @@ class _AccountSyncPageState extends State<AccountSyncPage> {
     if (client == null || key == null) return;
     setState(() => _busy = true);
     try {
-      final before = await widget.historyStore.readAll(widget.localKey);
+      final user = client.auth.currentUser;
+      if (user == null) throw StateError('Sign in before syncing private history.');
+      // Always resolve the local file and key from the currently signed-in
+      // account. Never upload a previous account's or guest's local history.
+      final accountStore = EncryptedHistoryStore(widget.vault, scopeId: user.id);
+      final accountLocalKey = await widget.vault.loadOrCreateLocalKey(scopeId: user.id);
+      final before = await accountStore.readAll(accountLocalKey);
       final sync = PrivateHistorySyncService(
         client: client,
         vault: widget.vault,
-        localStore: widget.historyStore,
+        localStore: accountStore,
       );
       await sync.sync(
-        localKey: widget.localKey,
+        localKey: accountLocalKey,
         accountVaultKey: key,
         deviceId: widget.deviceId,
       );
-      final after = await widget.historyStore.readAll(widget.localKey);
+      final after = await accountStore.readAll(accountLocalKey);
       _showMessage('Private sync complete. ${after.length} history records are available on this device (before sync: ${before.length}).');
       await widget.onAccountChanged?.call();
     } catch (error) {
