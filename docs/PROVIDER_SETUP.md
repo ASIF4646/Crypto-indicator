@@ -1,0 +1,76 @@
+# MarketPilot AI provider setup
+
+This app does not use the user's Ubuntu/NetSpeed server. BTC/ETH data and the on-device forecast engine work directly on each device. Global equities, fundamentals and news use authenticated Supabase Edge Functions as a small serverless gateway so provider API keys are not placed in the Windows or Android binaries.
+
+## 1. Create/configure Supabase
+
+The same Supabase project can provide private history sync and the serverless data gateway.
+
+1. Create a Supabase project.
+2. Run `private_history_schema.sql` in the SQL editor.
+3. Install the Supabase CLI and log in.
+4. From the repository root, link the project:
+   ```bash
+supabase login
+supabase link --project-ref YOUR_PROJECT_REF
+```
+5. Add provider keys as server-side secrets:
+   ```bash
+supabase secrets set TWELVE_DATA_API_KEY=YOUR_TWELVE_DATA_KEY
+supabase secrets set MARKETNEWS_API_KEY=YOUR_MARKETNEWS_KEY
+```
+6. Deploy the two functions:
+   ```bash
+supabase functions deploy market-data
+supabase functions deploy market-news
+```
+
+The functions validate the signed-in Supabase user and read provider keys only from server-side secrets. The app uses the Supabase publishable/anon key with authenticated user sessions. Never place a service-role key or provider key in the app.
+
+## 2. Build the clients
+
+Use the project URL and publishable/anon key at build time:
+
+```bash
+cd frontend
+flutter pub get
+
+flutter build windows --release \
+  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
+
+flutter build apk --release \
+  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
+```
+
+These two values are public client configuration. RLS, authenticated Edge Functions, and server-side provider secrets enforce access control.
+
+## 3. Data-provider plan and licensing
+
+### Twelve Data
+
+- Basic is free with 800 API credits per day and includes real-time US equities, forex and crypto.
+- Global equities coverage and fundamentals depend on the paid tier and the exchange. Grow starts at $29/month for 20+ global markets and some fundamentals; Pro starts at $99/month for 70+ markets and broader datasets. Check the live plan matrix before subscribing.
+- No plan should be described as covering every exchange in every country.
+- Individual plans are licensed for personal/internal use. If market data is displayed to other app users, customers or the public, a business/commercial data license is required.
+
+### MarketNewsAPI
+
+- Free access is limited to 50 requests/day and headlines can be delayed by 15 minutes.
+- The app checks news every three hours while the News page is open, to avoid exhausting a small free quota.
+- Pro is listed at $15/month for real-time REST/WebSocket access, but the provider's current terms do not permit commercial redistribution under that standard Pro plan. A separate commercial agreement is required for a public product.
+
+Provider plans, exchange entitlements and licensing can change. The app must show the source and data delay where provided.
+
+## 4. Notifications
+
+The app can show local Windows/Android notifications when it fetches new headlines while the app is running and the user has enabled notifications. The current client does not claim guaranteed push delivery while the app is closed or suspended. True always-on push requires a separately configured push service (for example Firebase Cloud Messaging) and device registration.
+
+## 5. Production checks
+
+- Test that unauthenticated calls to both Edge Functions return 401.
+- Test that no provider key is present in app bundles, repository history, logs or client responses.
+- Test that account A cannot read account B's encrypted history.
+- Test that invalid provider requests and quota exhaustion are shown clearly.
+- Verify the data provider license covers the actual use case and every displayed exchange.
