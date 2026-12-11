@@ -146,6 +146,25 @@ class PrivateHistorySyncService {
     await _localStore.replaceAll(sorted, localKey);
   }
 
+  Future<void> uploadRecord({
+    required Map<String, dynamic> record,
+    required SecretKey accountVaultKey,
+    required String deviceId,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) return;
+    final id = record['id']?.toString();
+    if (id == null || id.isEmpty) {
+      throw ArgumentError('History records must have a stable id.');
+    }
+    await _client.from('private_history_events').insert({
+      'id': id,
+      'user_id': user.id,
+      'device_id': deviceId,
+      'ciphertext': await _vault.encryptText(jsonEncode(record), accountVaultKey),
+    });
+  }
+
   Future<List<Map<String, dynamic>>> _readAllRemoteRows(String userId) async {
     const pageSize = 500;
     var offset = 0;
