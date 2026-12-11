@@ -10,6 +10,7 @@ Installable market-intelligence app for Windows 10/11 and Android.
 - Local forecast history is encrypted on the device with AES-256-GCM. The encryption key is held in the operating system's secure credential store.
 - Optional private account sync uses Supabase Auth + row-level security. History is encrypted on the client before upload; the cloud stores ciphertext only.
 - No live order execution and no exchange API keys.
+- Global equities, fundamentals and news use authenticated Supabase Edge Functions; provider keys stay server-side.
 
 ## Market dashboard
 
@@ -30,6 +31,12 @@ The app includes a lightweight statistical machine-learning research engine for 
 It uses chronological training, calibration and held-out test partitions with a forward-label purge at split boundaries. A direction probability is marked as a candidate only when its held-out Brier score beats a constant-probability baseline. Otherwise the app explicitly displays **No reliable signal** or **Insufficient history**.
 
 Expected move and historical average up/down moves are estimates from the training sample, not promises. This model is a research prototype, not a proven trading edge. It must be evaluated across longer market regimes and paper-trading periods before being treated as decision support. Never assume a forecast is correct.
+
+## Global equities, fundamentals and news
+
+The app includes a global stock search page, provider-backed quote/candlestick views, and expandable fundamentals sections. It also includes stock/crypto/forex/macro news feeds and opt-in Windows/Android local notifications. These require a Supabase project, deployed Edge Functions, and provider secrets; no provider key is embedded in the app.
+
+See docs/PROVIDER_SETUP.md for setup, provider limits and licensing. Twelve Data Basic is free but limited to 800 API credits/day and real-time US equities/forex/crypto; global equities and fundamentals require an eligible paid plan. The app does not promise every exchange in every country. News free access is rate-limited and delayed; notifications are generated while the app is running, not guaranteed push delivery after the app is closed.
 
 ## Private history and account sync
 
@@ -92,5 +99,6 @@ GitHub Actions creates a Windows Setup EXE, a portable Windows ZIP and an Androi
 - The core BTC/ETH dashboard is local-first and does not call the user's Ubuntu server.
 - The on-device forecast engine is implemented as a research prototype; real-world predictive performance is not established.
 - Private sync code and the RLS schema are included, but a Supabase project must be configured and two-device / cross-account security tests must pass before production use.
-- Global equities, licensed fundamentals, a news provider, news notifications and exchange execution are not part of this build yet. Global market coverage requires a market-data provider and credentials; do not put provider secrets in source code.
+- Global equities/fundamentals/news UI and secure provider proxies are implemented, but provider keys, plan entitlements, exchange coverage and licensing must be configured before use. No provider secrets belong in the app binary.
+- Always-on push delivery while the app is closed is not implemented; current news notifications run when the app is active.
 - The optional Python/FastAPI backend remains in the repository for future services, but the current Windows/Android app does not need it.
