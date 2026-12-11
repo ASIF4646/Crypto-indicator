@@ -81,6 +81,49 @@ class ForecastResult {
   final DateTime generatedAt;
 
   bool get canDisplaySignal => status == ForecastStatus.validatedCandidate;
+
+  Map<String, dynamic> toJson() => {
+    'horizon': horizon.label,
+    'status': status.name,
+    'up_probability': upProbability,
+    'down_probability': downProbability,
+    'expected_move_pct': expectedMovePct,
+    'expected_upside_pct': expectedUpsidePct,
+    'expected_downside_pct': expectedDownsidePct,
+    'test_accuracy': testAccuracy,
+    'brier_score': brierScore,
+    'baseline_brier_score': baselineBrierScore,
+    'reliability_improvement_pct': reliabilityImprovementPct,
+    'training_samples': trainingSamples,
+    'validation_samples': validationSamples,
+    'test_samples': testSamples,
+    'generated_at': generatedAt.toIso8601String(),
+  };
+
+  factory ForecastResult.fromJson(Map<String, dynamic> json) {
+    final horizon = ForecastHorizon.all.firstWhere(
+      (item) => item.label == json['horizon'],
+    );
+    return ForecastResult(
+      horizon: horizon,
+      status: ForecastStatus.values.firstWhere(
+        (item) => item.name == json['status'],
+      ),
+      upProbability: (json['up_probability'] as num?)?.toDouble(),
+      downProbability: (json['down_probability'] as num?)?.toDouble(),
+      expectedMovePct: (json['expected_move_pct'] as num?)?.toDouble(),
+      expectedUpsidePct: (json['expected_upside_pct'] as num?)?.toDouble(),
+      expectedDownsidePct: (json['expected_downside_pct'] as num?)?.toDouble(),
+      testAccuracy: (json['test_accuracy'] as num?)?.toDouble(),
+      brierScore: (json['brier_score'] as num?)?.toDouble(),
+      baselineBrierScore: (json['baseline_brier_score'] as num?)?.toDouble(),
+      reliabilityImprovementPct: (json['reliability_improvement_pct'] as num?)?.toDouble(),
+      trainingSamples: (json['training_samples'] as num).toInt(),
+      validationSamples: (json['validation_samples'] as num).toInt(),
+      testSamples: (json['test_samples'] as num).toInt(),
+      generatedAt: DateTime.parse(json['generated_at'] as String),
+    );
+  }
 }
 
 /// A lightweight, on-device research model.
@@ -307,13 +350,9 @@ class OnDeviceForecastEngine {
 
   double? _emaAt(List<ForecastCandle> candles, int index, int period) {
     if (index + 1 < period) return null;
-    var value = 0.0;
-    for (var i = index - period + 1; i <= index; i++) {
-      value += candles[i].close;
-    }
-    value /= period;
+    var value = candles[index - period + 1].close;
     final multiplier = 2.0 / (period + 1.0);
-    for (var i = index - period + 1; i <= index; i++) {
+    for (var i = index - period + 2; i <= index; i++) {
       value = (candles[i].close - value) * multiplier + value;
     }
     return value;
@@ -385,7 +424,7 @@ class _Scaler {
 
   factory _Scaler.fit(List<List<double>> rows) {
     final means = List<double>.filled(_featureCount, 0.0);
-    final scales = List<double>.filled(_featureCount, 1.0);
+    final scales = List<double>.filled(_featureCount, 0.0);
     for (final row in rows) {
       for (var i = 0; i < _featureCount; i++) {
         means[i] += row[i];
@@ -425,7 +464,7 @@ class _LogisticModel {
     for (var epoch = 0; epoch < 350; epoch++) {
       final gradients = List<double>.filled(weights.length, 0.0);
       for (final example in examples) {
-        final error = _sigmoid(_dot(weights, example.features) - example.label);
+        final error = _sigmoid(_dot(weights, example.features)) - example.label;
         gradients[0] += error;
         for (var i = 0; i < _featureCount; i++) {
           gradients[i + 1] += error * example.features[i];
