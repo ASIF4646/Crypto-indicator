@@ -298,7 +298,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: SelectableText(
-                    const JsonEncoder.withIndent('  ').convert(entry.value),
+                    JsonEncoder.withIndent('  ').convert(entry.value),
                     style: const TextStyle(fontSize: 11),
                   ),
                 ),
@@ -372,13 +372,13 @@ class _StockCandlePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.width <= 0 || size.height <= 0) return;
-    final minPrice = candles.map((item) => item.low).reduce(math.min);
-    final maxPrice = candles.map((item) => item.high).reduce(math.max);
+    final minPrice = candles.map((item) => item.low).reduce(math.min).toDouble();
+    final maxPrice = candles.map((item) => item.high).reduce(math.max).toDouble();
     final range = (maxPrice - minPrice).abs() < 1e-8 ? 1.0 : maxPrice - minPrice;
     const padding = 8.0;
     final chartHeight = size.height - padding * 2;
     final slot = size.width / candles.length;
-    final bodyWidth = math.max(2.0, math.min(8.0, slot * 0.6));
+    final bodyWidth = math.max(2.0, math.min(8.0, slot * 0.6)).toDouble();
     double y(double price) => padding + ((maxPrice - price) / range) * chartHeight;
     final wick = Paint()..strokeWidth = 1.1;
     final body = Paint()..style = PaintingStyle.fill;
@@ -390,8 +390,8 @@ class _StockCandlePainter extends CustomPainter {
       body.color = color;
       final x = slot * i + slot / 2;
       canvas.drawLine(Offset(x, y(item.high)), Offset(x, y(item.low)), wick);
-      final top = math.min(y(item.open), y(item.close));
-      final height = math.max(1.5, (y(item.open) - y(item.close)).abs());
+      final top = math.min(y(item.open), y(item.close)).toDouble();
+      final height = math.max(1.5, (y(item.open) - y(item.close)).abs()).toDouble();
       canvas.drawRect(Rect.fromLTWH(x - bodyWidth / 2, top, bodyWidth, height), body);
     }
   }
