@@ -86,14 +86,15 @@ jobs:
         run: |
           @'
           from pathlib import Path
+          import re
           path = Path("windows/CMakeLists.txt")
           content = path.read_text()
           definition = "add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)"
           if definition not in content:
-              marker = "project(runner LANGUAGES CXX)"
-              if marker not in content:
+              match = re.search(r"(?m)^project\\([^\\n]+\\)", content)
+              if match is None:
                   raise SystemExit("Flutter Windows CMake project declaration was not found")
-              content = content.replace(marker, marker + "\n\n" + definition, 1)
+              content = content[:match.end()] + "\n\n" + definition + content[match.end():]
           path.write_text(content)
           '@ | python -
       - name: Install dependencies
