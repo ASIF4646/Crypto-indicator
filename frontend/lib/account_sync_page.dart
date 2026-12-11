@@ -148,8 +148,9 @@ class _AccountSyncPageState extends State<AccountSyncPage> {
     if (client == null) return;
     setState(() => _busy = true);
     try {
+      final signedOutUserId = client.auth.currentUser?.id;
       await client.auth.signOut();
-      await widget.vault.forgetSavedAccountKey();
+      await widget.vault.forgetSavedAccountKey(userId: signedOutUserId);
       if (mounted) setState(() => _accountKey = null);
       await widget.onAccountChanged?.call();
       _showMessage('Signed out. Encrypted local history remains on this device.');
