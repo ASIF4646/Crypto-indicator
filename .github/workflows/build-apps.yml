@@ -22,6 +22,26 @@ jobs:
       - name: Generate Android platform files
         working-directory: frontend
         run: flutter create --platforms=android .
+      - name: Enable Android core library desugaring for notifications
+        working-directory: frontend
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/build.gradle.kts")
+          content = path.read_text()
+          if "isCoreLibraryDesugaringEnabled" not in content:
+              content = content.replace(
+                  "compileOptions {",
+                  "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
+                  1,
+              )
+          dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          if dependency not in content:
+              if "dependencies {" not in content:
+                  raise SystemExit("Gradle dependencies block was not found")
+              content = content.replace("dependencies {", "dependencies {\n    " + dependency, 1)
+          path.write_text(content)
+          PY
       - name: Add Android internet permission for release builds
         working-directory: frontend
         run: python -c "from pathlib import Path; p=Path('android/app/src/main/AndroidManifest.xml'); s=p.read_text(); marker='<application'; permission='<uses-permission android:name=\"android.permission.INTERNET\" />\n    '; p.write_text(s.replace(marker, permission + marker, 1) if 'android.permission.INTERNET' not in s else s)"
@@ -59,6 +79,22 @@ jobs:
       - name: Generate Windows platform files
         working-directory: frontend
         run: flutter create --platforms=windows .
+      - name: Silence deprecated MSVC coroutine warning in notification plugin
+        working-directory: frontend
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          path = Path("windows/CMakeLists.txt")
+          content = path.read_text()
+          definition = "add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)"
+          if definition not in content:
+              marker = "project(runner LANGUAGES CXX)"
+              if marker not in content:
+                  raise SystemExit("Flutter Windows CMake project declaration was not found")
+              content = content.replace(marker, marker + "\n\n" + definition, 1)
+          path.write_text(content)
+          '@ | python -
       - name: Install dependencies
         working-directory: frontend
         run: flutter pub get
