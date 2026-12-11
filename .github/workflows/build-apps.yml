@@ -91,7 +91,7 @@ jobs:
           content = path.read_text()
           definition = "add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)"
           if definition not in content:
-              match = re.search(r"(?m)^project\\([^\\n]+\\)", content)
+              match = re.search(r"(?m)^project\([^\n]+\)", content)
               if match is None:
                   raise SystemExit("Flutter Windows CMake project declaration was not found")
               content = content[:match.end()] + "\n\n" + definition + content[match.end():]
