@@ -233,7 +233,6 @@ class _DashboardPageState extends State<DashboardPage> {
   String? _forecastError;
   late final HistoryVault _historyVault;
   late EncryptedHistoryStore _historyStore;
-  String _historyScope = 'guest';
   SecretKey? _localHistoryKey;
   String? _deviceId;
   bool _historyReady = false;
@@ -388,7 +387,6 @@ class _DashboardPageState extends State<DashboardPage> {
       await store.readAll(key);
       if (!mounted) return;
       setState(() {
-        _historyScope = scope;
         _historyStore = store;
         _localHistoryKey = key;
         _deviceId = deviceId;
