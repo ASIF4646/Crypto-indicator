@@ -4,13 +4,14 @@
 create table if not exists public.private_vault_metadata (
   user_id uuid primary key references auth.users(id) on delete cascade,
   salt_base64 text not null,
+  key_check_ciphertext text not null,
   key_version integer not null default 1,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 create table if not exists public.private_history_events (
-  id uuid primary key,
+  id text primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   device_id text not null,
   ciphertext text not null,
@@ -51,6 +52,5 @@ create policy "users insert only their encrypted history"
   to authenticated
   with check (auth.uid() = user_id);
 
--- Deliberately no UPDATE policy for immutable history events.
--- A future delete feature must be implemented with an explicit, authenticated
--- delete policy and a user confirmation flow.
+-- Deliberately no UPDATE or DELETE policy for immutable history events.
+-- Add a separately reviewed deletion flow before exposing cloud-history deletion.
