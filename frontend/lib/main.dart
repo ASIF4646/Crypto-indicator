@@ -9,10 +9,13 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_sync_page.dart';
+import 'global_markets_page.dart';
 import 'history_page.dart';
+import 'news_page.dart';
 import 'services/forecast_engine.dart';
 import 'services/history_sync_service.dart';
 import 'services/history_vault.dart';
+import 'services/notification_service.dart';
 
 const String _binanceBase = 'https://data-api.binance.vision/api/v3';
 const String _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -23,6 +26,7 @@ Future<void> main() async {
   if (_supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty) {
     await Supabase.initialize(url: _supabaseUrl, anonKey: _supabaseAnonKey);
   }
+  await MarketNotificationService.instance.initialize();
   runApp(MarketPilotApp(
     supabaseClient: _supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty
         ? Supabase.instance.client
@@ -460,6 +464,18 @@ class _DashboardPageState extends State<DashboardPage> {
     ));
   }
 
+  void _openGlobalMarkets() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => GlobalMarketsPage(client: widget.supabaseClient),
+    ));
+  }
+
+  void _openNews() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => NewsPage(client: widget.supabaseClient),
+    ));
+  }
+
   void _openAccountSync() {
     final key = _localHistoryKey;
     final deviceId = _deviceId;
@@ -572,15 +588,20 @@ class _DashboardPageState extends State<DashboardPage> {
           if (wide && _lastUpdated != null)
             Text('Updated ' + _lastUpdated!.toLocal().toString().substring(11, 19),
                 style: const TextStyle(color: Color(0xFF9BAAC3), fontSize: 12)),
-          IconButton(
-            tooltip: 'Private analysis history',
-            onPressed: _openHistory,
-            icon: const Icon(Icons.history_rounded),
-          ),
-          IconButton(
-            tooltip: 'Private account and device sync',
-            onPressed: _openAccountSync,
-            icon: const Icon(Icons.account_circle_outlined),
+          PopupMenuButton<String>(
+            tooltip: 'More features',
+            onSelected: (value) {
+              if (value == 'stocks') _openGlobalMarkets();
+              if (value == 'news') _openNews();
+              if (value == 'history') _openHistory();
+              if (value == 'account') _openAccountSync();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'stocks', child: ListTile(leading: Icon(Icons.public), title: Text('Global markets'))),
+              PopupMenuItem(value: 'news', child: ListTile(leading: Icon(Icons.newspaper), title: Text('Market news'))),
+              PopupMenuItem(value: 'history', child: ListTile(leading: Icon(Icons.history), title: Text('Private history'))),
+              PopupMenuItem(value: 'account', child: ListTile(leading: Icon(Icons.account_circle_outlined), title: Text('Account & sync'))),
+            ],
           ),
           IconButton(
             tooltip: 'Refresh market data',
