@@ -252,7 +252,7 @@ Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
   final resistance = recent.map((item) => item.high).reduce((a, b) => a > b ? a : b);
 
   final trueRanges = <double>[];
-  final atrStart = math.max(1, candles.length - 14);
+  final atrStart = math.max(1, candles.length - 14).toInt();
   for (var i = atrStart; i < candles.length; i++) {
     final previousClose = candles[i - 1].close;
     trueRanges.add(math.max(
@@ -261,7 +261,7 @@ Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
         (candles[i].high - previousClose).abs(),
         (candles[i].low - previousClose).abs(),
       ),
-    ));
+    ).toDouble());
   }
   final atr14 = trueRanges.isEmpty
       ? null
@@ -363,7 +363,7 @@ class _DashboardPageState extends State<DashboardPage> {
   };
 
   String _symbol = 'BTCUSDT';
-  String _interval = '1m';
+  String _interval = '5m';
   String _chartRange = '1 day';
   String _forecastFilter = 'All horizons';
   String? _error;
