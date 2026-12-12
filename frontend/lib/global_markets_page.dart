@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'services/dse_market_data.dart';
+import 'services/global_market_classifier.dart';
 import 'services/global_crypto_asset.dart';
 
 class GlobalMarketsPage extends StatefulWidget {
@@ -194,45 +195,8 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     }
   }
 
-  bool _matchesMarketType(Map<String, dynamic> row) {
-    final type = (row['instrument_type'] ?? row['type'] ?? '')
-        .toString()
-        .toLowerCase();
-    if (type.isEmpty) return false;
-
-    switch (_marketType) {
-      case 'stocks':
-        return type.contains('stock') ||
-            type.contains('depositary receipt') ||
-            type.contains('reit') ||
-            type.contains('partnership') ||
-            type.contains('warrant');
-      case 'forex':
-        return type.contains('physical currency') ||
-            type == 'currency' ||
-            type.contains('forex');
-      case 'etfs':
-        return type == 'etf' || type.contains('exchange-traded note');
-      case 'indices':
-        return type.contains('index');
-      case 'commodities':
-        return type.contains('commodity') ||
-            type.contains('agricultural product') ||
-            type.contains('energy resource') ||
-            type.contains('industrial metal') ||
-            type.contains('livestock') ||
-            type.contains('precious metal');
-      case 'funds':
-        return type.contains('fund') ||
-            type.contains('trust') ||
-            type == 'unit';
-      case 'bonds':
-        return type.contains('bond') && !type.contains('fund') ||
-            type.contains('fixed income');
-      default:
-        return false;
-    }
-  }
+  bool _matchesMarketType(Map<String, dynamic> row) =>
+      GlobalMarketClassifier.matches(_marketType, row);
 
   Future<void> _selectInstrument(Map<String, dynamic> instrument) async {
     setState(() {
