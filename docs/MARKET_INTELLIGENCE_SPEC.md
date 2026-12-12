@@ -162,14 +162,18 @@ The development branch currently contains:
 - Flutter Windows/Android client foundation and a custom OHLC candlestick painter.
 - Direct Binance BTC/ETH ticker and candle requests.
 - One-minute client refresh.
-- EMA 20/50, RSI 14, MACD and relative volume calculations.
-- FastAPI market overview, klines and technical-analysis endpoints.
+- Local and backend technical calculations: EMA/SMA, RSI, MACD, Bollinger Bands, ATR, stochastic, VWAP, OBV, relative volume, candlestick candidates and support/resistance. The backend additionally calculates ADX.
+- Multi-timeframe analysis across 15m, 1h, 4h and 1d, with a dashboard confirmation card.
+- Binance USDT-pair directory/search API and native interval support plus 10m/20m aggregation.
 - Prediction endpoint deliberately returns not_enabled_pending_validation.
 - News endpoint returns provider_not_configured.
 
 Not yet implemented in the current client/API:
-- Searchable full Binance USDT universe and all requested chart intervals.
-- Full technical indicator/pattern and multi-timeframe presentation.
+- A dedicated Flutter symbol-search picker (the backend search endpoint exists).
+- Advanced chart overlays, separate indicator panes and detailed crosshair/tooltips.
+- News provider, deduplication, sentiment and device push notifications. The dashboard currently labels these integrations as pending.
+- Asset-class-specific fundamentals and licensed stock/FX/gold market data.
+- Persistent historical feature store, walk-forward backtests, calibrated prediction models and accuracy dashboard.
 - News provider, deduplication, sentiment and device push notifications.
 - Asset-class-specific fundamentals and licensed stock/FX/gold market data.
 - Persistent historical feature store, walk-forward backtests, calibrated prediction models and accuracy dashboard.
