@@ -1342,20 +1342,37 @@ class _DashboardPageState extends State<DashboardPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const Text('Candle interval',
+                style: TextStyle(color: Color(0xFF91A0B8), fontSize: 11)),
+            const SizedBox(height: 7),
             Wrap(
               spacing: 7,
               runSpacing: 7,
-              children: ['1m', '5m', '15m', '1h', '4h', '1d'].map((value) {
+              children: _chartIntervals.map((value) {
+                final available = _availableChartIntervals.contains(value);
                 return ChoiceChip(
                   label: Text(value),
                   selected: _interval == value,
-                  onSelected: (_) => _selectInterval(value),
+                  onSelected: available ? (_) => _selectInterval(value) : null,
                 );
               }).toList(),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            const Text('History range',
+                style: TextStyle(color: Color(0xFF91A0B8), fontSize: 11)),
+            const SizedBox(height: 7),
+            Wrap(
+              spacing: 7,
+              runSpacing: 7,
+              children: _chartRanges.keys.map((value) => ChoiceChip(
+                label: Text(value),
+                selected: _chartRange == value,
+                onSelected: (_) => _selectChartRange(value),
+              )).toList(),
+            ),
+            const SizedBox(height: 14),
             SizedBox(
-              height: 250,
+              height: 280,
               width: double.infinity,
               child: _candles.isEmpty
                   ? Center(
@@ -1368,8 +1385,13 @@ class _DashboardPageState extends State<DashboardPage> {
                     ),
             ),
             const SizedBox(height: 8),
-            const Text('Source: Binance public market data. Candles are historical OHLCV, not predictions.',
-                style: TextStyle(color: Color(0xFF91A0B8), fontSize: 10)),
+            Text(
+              'Source: Binance public OHLCV · ' +
+                  _candles.length.toString() +
+                  ' candles · ' + _interval + ' candles across ' +
+                  _chartRange + ' · volume bars shown below price.',
+              style: const TextStyle(color: Color(0xFF91A0B8), fontSize: 10),
+            ),
           ],
         ),
       );
