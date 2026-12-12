@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-/// A minimal OHLCV candle used by the on-device forecasting engine.
+/// OHLCV input used by the on-device research model.
 class ForecastCandle {
   const ForecastCandle({
     required this.open,
@@ -28,14 +28,27 @@ class ForecastHorizon {
   final String interval;
   final int forwardBars;
 
+  /// Intraday horizons use minute/hour candles. Swing horizons use hourly
+  /// candles. Monthly and yearly scenarios use daily candles.
   static const all = <ForecastHorizon>[
     ForecastHorizon(label: '10 minutes', interval: '1m', forwardBars: 10),
     ForecastHorizon(label: '15 minutes', interval: '1m', forwardBars: 15),
     ForecastHorizon(label: '20 minutes', interval: '1m', forwardBars: 20),
-    ForecastHorizon(label: '1 hour', interval: '5m', forwardBars: 12),
-    ForecastHorizon(label: '2 hours', interval: '5m', forwardBars: 24),
+    ForecastHorizon(label: '1 hour', interval: '1h', forwardBars: 1),
+    ForecastHorizon(label: '2 hours', interval: '1h', forwardBars: 2),
+    ForecastHorizon(label: '4 hours', interval: '1h', forwardBars: 4),
+    ForecastHorizon(label: '6 hours', interval: '1h', forwardBars: 6),
+    ForecastHorizon(label: '12 hours', interval: '1h', forwardBars: 12),
     ForecastHorizon(label: '1 day', interval: '1h', forwardBars: 24),
+    ForecastHorizon(label: '2 days', interval: '1h', forwardBars: 48),
     ForecastHorizon(label: '3 days', interval: '1h', forwardBars: 72),
+    ForecastHorizon(label: '4 days', interval: '1h', forwardBars: 96),
+    ForecastHorizon(label: '6 days', interval: '1h', forwardBars: 144),
+    ForecastHorizon(label: '7 days', interval: '1h', forwardBars: 168),
+    ForecastHorizon(label: '1 month', interval: '1d', forwardBars: 30),
+    ForecastHorizon(label: '3 months', interval: '1d', forwardBars: 90),
+    ForecastHorizon(label: '6 months', interval: '1d', forwardBars: 180),
+    ForecastHorizon(label: '1 year', interval: '1d', forwardBars: 365),
   ];
 }
 
@@ -83,6 +96,7 @@ class ForecastResult {
   final DateTime generatedAt;
 
   bool get canDisplaySignal => status == ForecastStatus.validatedCandidate;
+  bool get hasEstimate => upProbability != null && downProbability != null;
 
   Map<String, dynamic> toJson() => {
     'horizon': horizon.label,
@@ -120,30 +134,31 @@ class ForecastResult {
       testAccuracy: (json['test_accuracy'] as num?)?.toDouble(),
       brierScore: (json['brier_score'] as num?)?.toDouble(),
       baselineBrierScore: (json['baseline_brier_score'] as num?)?.toDouble(),
-      reliabilityImprovementPct: (json['reliability_improvement_pct'] as num?)?.toDouble(),
-      trainingSamples: (json['training_samples'] as num).toInt(),
-      validationSamples: (json['validation_samples'] as num).toInt(),
-      testSamples: (json['test_samples'] as num).toInt(),
-      independentTestBlocks: (json['independent_test_blocks'] as num?)?.toInt() ?? 0,
+      reliabilityImprovementPct:
+          (json['reliability_improvement_pct'] as num?)?.toDouble(),
+      trainingSamples: (json['training_samples'] as num?)?.toInt() ?? 0,
+      validationSamples: (json['validation_samples'] as num?)?.toInt() ?? 0,
+      testSamples: (json['test_samples'] as num?)?.toInt() ?? 0,
+      independentTestBlocks:
+          (json['independent_test_blocks'] as num?)?.toInt() ?? 0,
       generatedAt: DateTime.parse(json['generated_at'] as String),
     );
   }
 }
 
-/// A lightweight, on-device research model.
-///
-/// It uses chronological train/calibration/test partitions, purges forward
-/// labels at split boundaries, and only marks a result as a candidate when
-/// the out-of-sample Brier score beats the constant-probability baseline.
-/// This is a research signal, not a guarantee or trading instruction.
+/// A local research model. It keeps chronological train/calibration/test
+/// partitions and purges forward labels at each boundary. Estimates remain
+/// visible when validation is weak, but only candidates passing the complete
+/// out-of-sample gate are labelled validated.
 class OnDeviceForecastEngine {
   const OnDeviceForecastEngine();
 
-  static const int _warmupBars = 60;
-  static const int _featureCount = 9;
+  static const int _warmupBars = 210;
+  static const int _featureCount = 18;
   static const int _minimumTrainSamples = 100;
   static const int _minimumValidationSamples = 30;
-  static const int _minimumTestSamples = 30;
+  static const int _maximumTrainingRows = 3000;
+  static const int _maximumCalibrationRows = 2000;
   static const int _minimumIndependentTestBlocks = 10;
   static const double _minimumBrierImprovementPct = 5.0;
 
@@ -155,10 +170,7 @@ class OnDeviceForecastEngine {
     final firstIndex = _warmupBars;
     final lastExclusive = candles.length - horizon.forwardBars;
     final available = lastExclusive - firstIndex;
-
-    if (available <= 0) {
-      return _insufficient(horizon, now);
-    }
+    if (available <= 0) return _insufficient(horizon, now);
 
     final trainBoundary = firstIndex + (available * 0.70).floor();
     final validationBoundary = firstIndex + (available * 0.85).floor();
@@ -167,11 +179,15 @@ class OnDeviceForecastEngine {
     final validation = <_Example>[];
     final test = <_Example>[];
 
-    for (var index = firstIndex; index < trainBoundary - horizon.forwardBars; index++) {
+    for (var index = firstIndex;
+        index < trainBoundary - horizon.forwardBars;
+        index++) {
       final example = _makeExample(candles, index, horizon.forwardBars);
       if (example != null) train.add(example);
     }
-    for (var index = trainBoundary; index < validationBoundary - horizon.forwardBars; index++) {
+    for (var index = trainBoundary;
+        index < validationBoundary - horizon.forwardBars;
+        index++) {
       final example = _makeExample(candles, index, horizon.forwardBars);
       if (example != null) validation.add(example);
     }
@@ -180,9 +196,10 @@ class OnDeviceForecastEngine {
       if (example != null) test.add(example);
     }
 
+    // A small/empty held-out test set must not suppress an otherwise
+    // computable estimate. It simply cannot become a validated candidate.
     if (train.length < _minimumTrainSamples ||
-        validation.length < _minimumValidationSamples ||
-        test.length < _minimumTestSamples) {
+        validation.length < _minimumValidationSamples) {
       return _insufficient(
         horizon,
         now,
@@ -192,22 +209,19 @@ class OnDeviceForecastEngine {
       );
     }
 
-    final scaler = _Scaler.fit(train.map((item) => item.features).toList());
-    final scaledTrain = train.map((item) => _Example(
-      scaler.transform(item.features),
-      item.label,
-      item.returnPct,
-    )).toList();
-    final scaledValidation = validation.map((item) => _Example(
-      scaler.transform(item.features),
-      item.label,
-      item.returnPct,
-    )).toList();
-    final scaledTest = test.map((item) => _Example(
-      scaler.transform(item.features),
-      item.label,
-      item.returnPct,
-    )).toList();
+    final sampledTrain = _sampleEvenly(train, _maximumTrainingRows);
+    final sampledValidation =
+        _sampleEvenly(validation, _maximumCalibrationRows);
+    final scaler = _Scaler.fit(
+      sampledTrain.map((item) => item.features).toList(),
+    );
+    final scaledTrain = sampledTrain
+        .map((item) => _scaleExample(item, scaler))
+        .toList();
+    final scaledValidation = sampledValidation
+        .map((item) => _scaleExample(item, scaler))
+        .toList();
+    final scaledTest = test.map((item) => _scaleExample(item, scaler)).toList();
 
     final classifier = _LogisticModel.fit(scaledTrain);
     final calibrator = _PlattCalibrator.fit(
@@ -215,11 +229,11 @@ class OnDeviceForecastEngine {
       scaledValidation.map((item) => item.label).toList(),
     );
 
-    // Evaluate only non-overlapping forward-return windows. Evaluating every
-    // candle would count highly overlapping labels as independent evidence and
-    // make the reported confidence look much stronger than it really is.
+    // Only non-overlapping forward windows count as independent evidence.
     final independentTest = <_Example>[];
-    for (var index = 0; index < scaledTest.length; index += horizon.forwardBars) {
+    for (var index = 0;
+        index < scaledTest.length;
+        index += horizon.forwardBars) {
       independentTest.add(scaledTest[index]);
     }
     final independentTestBlocks = independentTest.length;
@@ -228,43 +242,52 @@ class OnDeviceForecastEngine {
         .map((item) => calibrator.predict(classifier.logit(item.features)))
         .toList();
 
-    // The constant baseline is estimated from training labels only. It must
-    // never use the held-out test labels to choose its probability.
     final trainingBaseRate = scaledTrain
-        .map((item) => item.label)
-        .reduce((a, b) => a + b) / scaledTrain.length;
-    final modelBrier = _brier(testLabels, testProbabilities);
-    final baselineBrier = _brier(
-      testLabels,
-      List<double>.filled(testLabels.length, trainingBaseRate),
-    );
-    final accuracy = _accuracy(testLabels, testProbabilities);
-    final improvement = baselineBrier <= 0
-        ? 0.0
+            .map((item) => item.label)
+            .reduce((a, b) => a + b) /
+        scaledTrain.length;
+    final modelBrier = testLabels.isEmpty
+        ? null
+        : _brier(testLabels, testProbabilities);
+    final baselineBrier = testLabels.isEmpty
+        ? null
+        : _brier(
+            testLabels,
+            List<double>.filled(testLabels.length, trainingBaseRate),
+          );
+    final accuracy = testLabels.isEmpty
+        ? null
+        : _accuracy(testLabels, testProbabilities);
+    final improvement = modelBrier == null ||
+            baselineBrier == null ||
+            baselineBrier <= 0
+        ? null
         : ((baselineBrier - modelBrier) / baselineBrier) * 100.0;
 
-    // Paired loss differences are calculated on the non-overlapping windows.
-    // A candidate needs a positive 95% lower confidence bound, at least 10
-    // independent windows, and at least 5% improvement over the train-only
-    // constant baseline.
     final pairedImprovements = List<double>.generate(testLabels.length, (index) {
       final label = testLabels[index];
-      final modelLoss = math.pow(testProbabilities[index] - label, 2).toDouble();
-      final baselineLoss = math.pow(trainingBaseRate - label, 2).toDouble();
+      final modelLoss =
+          math.pow(testProbabilities[index] - label, 2).toDouble();
+      final baselineLoss =
+          math.pow(trainingBaseRate - label, 2).toDouble();
       return baselineLoss - modelLoss;
     });
     final meanPairedImprovement = pairedImprovements.isEmpty
         ? 0.0
-        : pairedImprovements.reduce((a, b) => a + b) / pairedImprovements.length;
+        : pairedImprovements.reduce((a, b) => a + b) /
+            pairedImprovements.length;
     final pairedVariance = pairedImprovements.length < 2
         ? 0.0
         : pairedImprovements
-            .map((value) => math.pow(value - meanPairedImprovement, 2).toDouble())
-            .reduce((a, b) => a + b) / (pairedImprovements.length - 1);
-    final pairedStandardError = pairedImprovements.isEmpty
+                .map((value =>
+                    math.pow(value - meanPairedImprovement, 2).toDouble()))
+                .reduce((a, b) => a + b) /
+            (pairedImprovements.length - 1);
+    final pairedStandardError = pairedImprovements.length < 2
         ? double.infinity
         : math.sqrt(pairedVariance / pairedImprovements.length);
-    final lowerConfidenceBound = meanPairedImprovement - (1.96 * pairedStandardError);
+    final lowerConfidenceBound =
+        meanPairedImprovement - (1.96 * pairedStandardError);
 
     final currentFeatures = _featuresAt(candles, candles.length - 1);
     if (currentFeatures == null) {
@@ -281,7 +304,10 @@ class OnDeviceForecastEngine {
       classifier.logit(scaler.transform(currentFeatures)),
     );
     final regressor = _LinearModel.fit(scaledTrain);
-    final expectedMove = regressor.predict(scaler.transform(currentFeatures));
+    final predictedMove =
+        regressor.predict(scaler.transform(currentFeatures));
+    final expectedMove =
+        predictedMove.isFinite ? predictedMove.clamp(-100.0, 100.0).toDouble() : null;
     final positiveReturns = train
         .where((item) => item.returnPct > 0)
         .map((item) => item.returnPct)
@@ -292,13 +318,19 @@ class OnDeviceForecastEngine {
         .toList();
 
     final isCandidate = independentTestBlocks >= _minimumIndependentTestBlocks &&
+        improvement != null &&
         improvement >= _minimumBrierImprovementPct &&
         lowerConfidenceBound > 0.0;
+
     return ForecastResult(
       horizon: horizon,
-      status: isCandidate ? ForecastStatus.validatedCandidate : ForecastStatus.lowReliability,
-      upProbability: currentProbability,
-      downProbability: 1.0 - currentProbability,
+      status: isCandidate
+          ? ForecastStatus.validatedCandidate
+          : ForecastStatus.lowReliability,
+      upProbability: currentProbability.isFinite ? currentProbability : null,
+      downProbability: currentProbability.isFinite
+          ? 1.0 - currentProbability
+          : null,
       expectedMovePct: expectedMove,
       expectedUpsidePct: _meanOrNull(positiveReturns),
       expectedDownsidePct: _meanOrNull(negativeReturns),
@@ -314,32 +346,53 @@ class OnDeviceForecastEngine {
     );
   }
 
+  _Example _scaleExample(_Example item, _Scaler scaler) => _Example(
+        scaler.transform(item.features),
+        item.label,
+        item.returnPct,
+      );
+
+  List<_Example> _sampleEvenly(List<_Example> rows, int maximum) {
+    if (rows.length <= maximum) return rows;
+    if (maximum <= 1) return [rows.last];
+    return List<_Example>.generate(
+      maximum,
+      (index) => rows[
+          (index * (rows.length - 1) / (maximum - 1)).round()],
+    );
+  }
+
   ForecastResult _insufficient(
     ForecastHorizon horizon,
     DateTime now, {
     int training = 0,
     int validation = 0,
     int testing = 0,
-  }) => ForecastResult(
-    horizon: horizon,
-    status: ForecastStatus.insufficientHistory,
-    upProbability: null,
-    downProbability: null,
-    expectedMovePct: null,
-    expectedUpsidePct: null,
-    expectedDownsidePct: null,
-    testAccuracy: null,
-    brierScore: null,
-    baselineBrierScore: null,
-    reliabilityImprovementPct: null,
-    trainingSamples: training,
-    validationSamples: validation,
-    testSamples: testing,
-    independentTestBlocks: 0,
-    generatedAt: now,
-  );
+  }) =>
+      ForecastResult(
+        horizon: horizon,
+        status: ForecastStatus.insufficientHistory,
+        upProbability: null,
+        downProbability: null,
+        expectedMovePct: null,
+        expectedUpsidePct: null,
+        expectedDownsidePct: null,
+        testAccuracy: null,
+        brierScore: null,
+        baselineBrierScore: null,
+        reliabilityImprovementPct: null,
+        trainingSamples: training,
+        validationSamples: validation,
+        testSamples: testing,
+        independentTestBlocks: 0,
+        generatedAt: now,
+      );
 
-  _Example? _makeExample(List<ForecastCandle> candles, int index, int horizon) {
+  _Example? _makeExample(
+    List<ForecastCandle> candles,
+    int index,
+    int horizon,
+  ) {
     final features = _featuresAt(candles, index);
     if (features == null) return null;
     final current = candles[index].close;
@@ -352,7 +405,8 @@ class OnDeviceForecastEngine {
 
   List<double>? _featuresAt(List<ForecastCandle> candles, int index) {
     if (index < _warmupBars || index >= candles.length) return null;
-    final close = candles[index].close;
+    final candle = candles[index];
+    final close = candle.close;
     if (close <= 0 || !close.isFinite) return null;
 
     double pctReturn(int bars) {
@@ -362,20 +416,37 @@ class OnDeviceForecastEngine {
 
     final ema20 = _emaAt(candles, index, 20);
     final ema50 = _emaAt(candles, index, 50);
+    final ema200 = _emaAt(candles, index, 200);
     final ema12 = _emaAt(candles, index, 12);
     final ema26 = _emaAt(candles, index, 26);
     final rsi = _rsiAt(candles, index, 14);
-    final volumeStart = index - 19;
+    final volumeStart = index - 20;
     final averageVolume = candles
-        .getRange(volumeStart, index + 1)
-        .map((item) => item.volume)
-        .reduce((a, b) => a + b) / 20.0;
-    final volumeRatio = averageVolume <= 0 ? 1.0 : candles[index].volume / averageVolume;
+            .getRange(volumeStart, index)
+            .map((item) => item.volume)
+            .reduce((a, b) => a + b) /
+        20.0;
+    final volumeRatio =
+        averageVolume <= 0 ? 1.0 : candle.volume / averageVolume;
     final volatility = _volatilityAt(candles, index, 20);
     final macdPct = ema12 == null || ema26 == null
         ? 0.0
         : ((ema12 - ema26) / close) * 100.0;
-    final bodyPct = ((candles[index].close - candles[index].open) / close) * 100.0;
+    final bodyPct = ((candle.close - candle.open) / close) * 100.0;
+    final candleRange = math.max(0.0, candle.high - candle.low);
+    final rangePct = (candleRange / close) * 100.0;
+    final closePosition = candleRange <= 0
+        ? 0.0
+        : (((close - candle.low) / candleRange) * 2.0 - 1.0)
+            .clamp(-1.0, 1.0)
+            .toDouble();
+    final upperWickPct =
+        ((candle.high - math.max(candle.open, candle.close)) / close) * 100.0;
+    final lowerWickPct =
+        ((math.min(candle.open, candle.close) - candle.low) / close) * 100.0;
+    final atrPct = _atrAt(candles, index, 14) / close * 100.0;
+    final bollingerZ = _bollingerZAt(candles, index, 20);
+    final vwapDeviation = _vwapDeviationAt(candles, index, 20);
 
     final features = <double>[
       pctReturn(1),
@@ -384,11 +455,21 @@ class OnDeviceForecastEngine {
       ((rsi ?? 50.0) - 50.0) / 50.0,
       ema20 == null ? 0.0 : ((close / ema20) - 1.0) * 100.0,
       ema50 == null ? 0.0 : ((close / ema50) - 1.0) * 100.0,
+      ema200 == null ? 0.0 : ((close / ema200) - 1.0) * 100.0,
       (volumeRatio - 1.0).clamp(-3.0, 5.0).toDouble(),
       volatility,
-      macdPct + bodyPct * 0.25,
+      macdPct,
+      bodyPct,
+      rangePct,
+      closePosition,
+      upperWickPct,
+      lowerWickPct,
+      atrPct,
+      bollingerZ,
+      vwapDeviation,
     ];
-    if (features.length != _featureCount || features.any((item) => !item.isFinite)) {
+    if (features.length != _featureCount ||
+        features.any((item) => !item.isFinite)) {
       return null;
     }
     return features;
@@ -404,24 +485,35 @@ class OnDeviceForecastEngine {
     return value;
   }
 
+  /// Wilder-smoothed RSI, matching the conventional RSI(14) calculation.
   double? _rsiAt(List<ForecastCandle> candles, int index, int period) {
     if (index < period) return null;
-    var gain = 0.0;
-    var loss = 0.0;
-    for (var i = index - period + 1; i <= index; i++) {
+    var averageGain = 0.0;
+    var averageLoss = 0.0;
+    for (var i = 1; i <= period; i++) {
       final change = candles[i].close - candles[i - 1].close;
-      if (change > 0) {
-        gain += change;
-      } else {
-        loss -= change;
-      }
+      averageGain += math.max(change, 0.0);
+      averageLoss += math.max(-change, 0.0);
     }
-    if (loss == 0) return gain == 0 ? 50.0 : 100.0;
-    final relativeStrength = gain / loss;
+    averageGain /= period;
+    averageLoss /= period;
+    for (var i = period + 1; i <= index; i++) {
+      final change = candles[i].close - candles[i - 1].close;
+      averageGain =
+          (averageGain * (period - 1) + math.max(change, 0.0)) / period;
+      averageLoss =
+          (averageLoss * (period - 1) + math.max(-change, 0.0)) / period;
+    }
+    if (averageLoss == 0) return averageGain == 0 ? 50.0 : 100.0;
+    final relativeStrength = averageGain / averageLoss;
     return 100.0 - (100.0 / (1.0 + relativeStrength));
   }
 
-  double _volatilityAt(List<ForecastCandle> candles, int index, int period) {
+  double _volatilityAt(
+    List<ForecastCandle> candles,
+    int index,
+    int period,
+  ) {
     final returns = <double>[];
     for (var i = index - period + 1; i <= index; i++) {
       final prior = candles[i - 1].close;
@@ -429,9 +521,63 @@ class OnDeviceForecastEngine {
     }
     if (returns.length < 2) return 0.0;
     final mean = returns.reduce((a, b) => a + b) / returns.length;
-    final variance = returns.map((item) => math.pow(item - mean, 2).toDouble())
-        .reduce((a, b) => a + b) / (returns.length - 1);
+    final variance = returns
+            .map((item) => math.pow(item - mean, 2).toDouble())
+            .reduce((a, b) => a + b) /
+        (returns.length - 1);
     return math.sqrt(variance) * 100.0;
+  }
+
+  double _atrAt(List<ForecastCandle> candles, int index, int period) {
+    if (index < period) return 0.0;
+    var total = 0.0;
+    for (var i = index - period + 1; i <= index; i++) {
+      final previousClose = candles[i - 1].close;
+      final trueRange = math.max(
+        candles[i].high - candles[i].low,
+        math.max(
+          (candles[i].high - previousClose).abs(),
+          (candles[i].low - previousClose).abs(),
+        ),
+      );
+      total += trueRange;
+    }
+    return total / period;
+  }
+
+  double _bollingerZAt(
+    List<ForecastCandle> candles,
+    int index,
+    int period,
+  ) {
+    final values = candles
+        .getRange(index - period + 1, index + 1)
+        .map((item) => item.close)
+        .toList();
+    final mean = values.reduce((a, b) => a + b) / period;
+    final variance = values
+            .map((value) => math.pow(value - mean, 2).toDouble())
+            .reduce((a, b) => a + b) /
+        period;
+    final deviation = math.sqrt(variance);
+    return deviation <= 0 ? 0.0 : (candles[index].close - mean) / deviation;
+  }
+
+  double _vwapDeviationAt(
+    List<ForecastCandle> candles,
+    int index,
+    int period,
+  ) {
+    var priceVolume = 0.0;
+    var volumeTotal = 0.0;
+    for (final item in candles.getRange(index - period + 1, index + 1)) {
+      final typicalPrice = (item.high + item.low + item.close) / 3.0;
+      priceVolume += typicalPrice * item.volume;
+      volumeTotal += item.volume;
+    }
+    if (volumeTotal <= 0) return 0.0;
+    final vwap = priceVolume / volumeTotal;
+    return ((candles[index].close / vwap) - 1.0) * 100.0;
   }
 
   double _brier(List<double> labels, List<double> probabilities) {
@@ -452,7 +598,8 @@ class OnDeviceForecastEngine {
 
   double? _meanOrNull(List<double> values) {
     if (values.isEmpty) return null;
-    return values.reduce((a, b) => a + b) / values.length;
+    final mean = values.reduce((a, b) => a + b) / values.length;
+    return mean.isFinite ? mean : null;
   }
 }
 
@@ -492,12 +639,14 @@ class _Scaler {
   }
 
   List<double> transform(List<double> values) => List<double>.generate(
-    _featureCount,
-    (index) => ((values[index] - means[index]) / scales[index]).clamp(-8.0, 8.0).toDouble(),
-  );
+        _featureCount,
+        (index) => ((values[index] - means[index]) / scales[index])
+            .clamp(-8.0, 8.0)
+            .toDouble(),
+      );
 }
 
-const int _featureCount = 9;
+const int _featureCount = 18;
 
 class _LogisticModel {
   _LogisticModel(this.weights);
@@ -505,12 +654,13 @@ class _LogisticModel {
 
   factory _LogisticModel.fit(List<_Example> examples) {
     final weights = List<double>.filled(_featureCount + 1, 0.0);
-    const learningRate = 0.04;
-    const regularization = 0.002;
-    for (var epoch = 0; epoch < 350; epoch++) {
+    const learningRate = 0.035;
+    const regularization = 0.004;
+    for (var epoch = 0; epoch < 180; epoch++) {
       final gradients = List<double>.filled(weights.length, 0.0);
       for (final example in examples) {
-        final error = _sigmoid(_dot(weights, example.features)) - example.label;
+        final error =
+            _sigmoid(_dot(weights, example.features)) - example.label;
         gradients[0] += error;
         for (var i = 0; i < _featureCount; i++) {
           gradients[i + 1] += error * example.features[i];
@@ -518,7 +668,8 @@ class _LogisticModel {
       }
       for (var i = 0; i < weights.length; i++) {
         final gradient = gradients[i] / examples.length;
-        weights[i] -= learningRate * (gradient + (i == 0 ? 0.0 : regularization * weights[i]));
+        weights[i] -= learningRate *
+            (gradient + (i == 0 ? 0.0 : regularization * weights[i]));
       }
     }
     return _LogisticModel(weights);
@@ -533,13 +684,14 @@ class _LinearModel {
 
   factory _LinearModel.fit(List<_Example> examples) {
     final weights = List<double>.filled(_featureCount + 1, 0.0);
-    const learningRate = 0.003;
-    const regularization = 0.02;
-    for (var epoch = 0; epoch < 500; epoch++) {
+    const learningRate = 0.002;
+    const regularization = 0.025;
+    for (var epoch = 0; epoch < 250; epoch++) {
       final gradients = List<double>.filled(weights.length, 0.0);
       for (final example in examples) {
         final prediction = _dot(weights, example.features);
-        final error = (prediction - example.returnPct).clamp(-10.0, 10.0).toDouble();
+        final error =
+            (prediction - example.returnPct).clamp(-10.0, 10.0).toDouble();
         gradients[0] += error;
         for (var i = 0; i < _featureCount; i++) {
           gradients[i + 1] += error * example.features[i];
@@ -547,7 +699,8 @@ class _LinearModel {
       }
       for (var i = 0; i < weights.length; i++) {
         final gradient = gradients[i] / examples.length;
-        weights[i] -= learningRate * (gradient + (i == 0 ? 0.0 : regularization * weights[i]));
+        weights[i] -= learningRate *
+            (gradient + (i == 0 ? 0.0 : regularization * weights[i]));
       }
     }
     return _LinearModel(weights);
@@ -564,8 +717,8 @@ class _PlattCalibrator {
   factory _PlattCalibrator.fit(List<double> logits, List<double> labels) {
     var slope = 1.0;
     var intercept = 0.0;
-    const learningRate = 0.03;
-    for (var epoch = 0; epoch < 250; epoch++) {
+    const learningRate = 0.025;
+    for (var epoch = 0; epoch < 180; epoch++) {
       var slopeGradient = 0.0;
       var interceptGradient = 0.0;
       for (var i = 0; i < logits.length; i++) {
