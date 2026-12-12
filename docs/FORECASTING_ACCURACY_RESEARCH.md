@@ -99,6 +99,15 @@ References:
 - Yu et al. (2026), *Conditional Quantile Adjusted Conformal Prediction for Time Series*.
   https://proceedings.mlr.press/v306/yu26by.html
 
+### 2.7 Price-level fit is not the same as return predictability
+
+A 2026 leakage-controlled equity forecasting study found that price-level fit can look strong because prices are persistent, while return-space predictive performance remained weak or negative on some horizons. This is directly relevant to the requested +2% / -3% output: validate errors on future returns and price changes, not only whether a model reproduces a price series that mostly drifts from its previous value.
+
+Reference: *Leakage-Controlled Horizon-Specific Model Selection for Daily Equity Forecasting* (2026).
+https://www.mdpi.com/2571-9394/8/2/34
+
+Also distinguish percentage points from relative percentage improvement. If balanced accuracy moves from 50% to 55%, that is a gain of 5 percentage points (and a 10% relative increase over the 50% baseline). The dashboard should report the metric and unit explicitly.
+
 ## 3. Recommended analysis layers
 
 ### Layer A — Price action and technical analysis
