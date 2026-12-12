@@ -778,6 +778,12 @@ class _DashboardPageState extends State<DashboardPage> {
                 controller: controller,
                 focusNode: focusNode,
                 textInputAction: TextInputAction.search,
+                onTap: () {
+                  controller.selection = TextSelection(
+                    baseOffset: 0,
+                    extentOffset: controller.text.length,
+                  );
+                },
                 decoration: InputDecoration(
                   hintText: 'Search Bitcoin, Ethereum, SOL, Ripple…',
                   prefixIcon: const Icon(Icons.search),
@@ -929,10 +935,10 @@ class _DashboardPageState extends State<DashboardPage> {
                 Text(changeText, style: TextStyle(color: accent, fontWeight: FontWeight.w700)),
               ],
             ),
-            Text('\$' + market.lastPrice.toStringAsFixed(2),
+            Text('\$' + _formatPrice(market.lastPrice),
                 style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
             Text(
-              '24h range: \$' + market.low24h.toStringAsFixed(2) + ' – \$' + market.high24h.toStringAsFixed(2),
+              '24h range: \$' + _formatPrice(market.low24h) + ' – \$' + _formatPrice(market.high24h),
               style: const TextStyle(color: Color(0xFF91A0B8), fontSize: 10),
             ),
           ],
@@ -1115,6 +1121,20 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
       trailing: const Icon(Icons.trending_up, color: Color(0xFF43D6A0)),
     );
+  }
+
+  String _formatPrice(double value) {
+    final absolute = value.abs();
+    final decimals = absolute >= 1000
+        ? 2
+        : absolute >= 1
+            ? 3
+            : absolute >= 0.01
+                ? 5
+                : absolute >= 0.0001
+                    ? 7
+                    : 9;
+    return value.toStringAsFixed(decimals);
   }
 
   String _percent(double? value) =>
