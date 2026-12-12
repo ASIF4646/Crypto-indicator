@@ -10,15 +10,21 @@
 - [x] Remove runtime dependency on the user's Ubuntu/NetSpeed server
 
 ## Phase 2 — On-device forecast research
-- [x] Define horizons: 10m, 15m, 20m, 1h, 2h, 1d and 3d
+- [x] Define 18 horizons from 10 minutes to 1 year
 - [x] Add chronological training/calibration/test splits with forward-label purging
-- [x] Add logistic direction model and return regression on-device
+- [x] Add logistic direction model and separate return regression on-device
 - [x] Add Platt probability calibration
 - [x] Compare held-out Brier score against a constant-probability baseline
-- [x] Hide the signal when the model does not beat the baseline or history is insufficient
-- [ ] Run larger historical walk-forward studies across bull, bear and sideways regimes
-- [ ] Add per-horizon calibration charts, drawdown-aware metrics and confidence intervals
-- [ ] Paper-trade candidate signals before any real-money use
+- [x] Require independent non-overlapping test evidence and baseline improvement before showing a validated candidate
+- [x] Document exact probability calculation, metrics, current limitations and the full forecast research plan in MARKETPILOT_AI_MARKET_ANALYSIS_AND_FORECAST_REPORT.md
+- [ ] Replace the binary tiny-move target with a validated UP / SIDEWAYS / DOWN target and cost/volatility-aware thresholds
+- [ ] Run rolling walk-forward studies across bull, bear, sideways and high-volatility regimes
+- [ ] Add timestamp-aligned multi-timeframe technical and candlestick-pattern features
+- [ ] Add per-horizon calibration charts, balanced accuracy, log loss, confidence intervals and uncertainty bands
+- [ ] Research and validate a small multi-model ensemble against the logistic baseline
+- [ ] Add historical derivatives, ETF-flow, on-chain and macro features where licensed data is available
+- [ ] Integrate historical news-event features only after timestamp alignment and leakage checks
+- [ ] Paper-trade candidate signals with fees, spread, slippage and funding before any real-money use
 
 ## Phase 3 — Local history and private sync
 - [x] Encrypt local history with AES-256-GCM
