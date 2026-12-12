@@ -206,7 +206,6 @@ List<double?> _emaSeries(List<double> values, int period) {
 Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
   if (candles.isEmpty) return {};
   final closes = candles.map((item) => item.close).toList();
-  final volumes = candles.map((item) => item.volume).toList();
   final ema20 = _ema(closes, 20);
   final ema50 = _ema(closes, 50);
   final ema200 = _ema(closes, 200);
