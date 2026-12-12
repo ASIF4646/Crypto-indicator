@@ -29,10 +29,11 @@ Installable market-intelligence app for Windows 10/11 and Android.
 The app calculates estimates across 18 horizons:
 
 - 10, 15 and 20 minutes from 1-minute candles.
-- 1, 2, 4, 6 and 12 hours plus 1, 2, 3, 4, 6 and 7 days from hourly candles.
+- 1 and 2 hours from 5-minute candles; 4 hours from 15-minute candles.
+- 6 and 12 hours plus 1, 2, 3, 4, 6 and 7 days from hourly candles.
 - 1, 3 and 6 months plus 1 year from daily candles.
 
-Historical Binance candles are paginated in batches of up to 1,000 so longer horizons can use deeper history. The model uses OHLCV structure, returns, Wilder RSI, EMA relationships, volume ratio, volatility, MACD, ATR, Bollinger position and VWAP deviation.
+Historical Binance candles are paginated in batches of up to 1,000 so longer horizons can use deeper history. Forecast calculations exclude still-forming candles. The model uses OHLCV structure, returns, Wilder RSI, standard precomputed EMA relationships, volume ratio, volatility, MACD, ATR, Bollinger position and VWAP deviation. A compact nine-feature model is compared with an expanded 18-feature model using a chronological validation-only split; the final held-out test partition is not used for model selection.
 
 Training, calibration and held-out test partitions remain chronological with forward-label purging. A horizon is marked a validated research candidate only when it has at least 10 non-overlapping test windows, at least 5% Brier improvement over the training-only baseline, and a positive 95% paired-loss confidence bound. When calibration or independent test history is insufficient, the app can still show a clearly labelled **unvalidated estimate**; it must never be presented as a validated signal. If training history itself is insufficient, it shows that limitation.
 
