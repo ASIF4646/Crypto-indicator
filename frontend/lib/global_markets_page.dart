@@ -720,7 +720,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     return Text(
       _canUseTwelveData
           ? 'Powered by Twelve Data. Search coverage, live/delayed quotes and chart history depend on your API plan and each exchange entitlement.'
-          : 'Stocks, forex, ETFs, indices, commodities and funds use Twelve Data through a private Supabase gateway. Configure SUPABASE_URL, SUPABASE_ANON_KEY and the server-side TWELVE_DATA_API_KEY, then sign in. Global exchange coverage depends on the provider plan.',
+          : 'Stocks, forex, ETFs, indices, commodities, bonds and funds use Twelve Data through a private Supabase gateway. Configure SUPABASE_URL, SUPABASE_ANON_KEY and the server-side TWELVE_DATA_API_KEY, then sign in. Global exchange coverage depends on the provider plan.',
       style: const TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
     );
   }
