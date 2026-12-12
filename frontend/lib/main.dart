@@ -595,12 +595,36 @@ class _DashboardPageState extends State<DashboardPage> {
   Future<List<ForecastCandle>> _fetchForecastCandles(
     String symbol,
     String interval,
+    int historyLimit,
   ) async {
-    final candles = await _fetchDirectCandles(
-      symbol: symbol,
-      interval: interval,
-      limit: 1000,
-    );
+    final cached = _forecastCandleCache[interval];
+    List<Candle> candles;
+    if (cached == null || cached.isEmpty) {
+      candles = await _fetchHistoricalCandles(
+        symbol: symbol,
+        interval: interval,
+        totalLimit: historyLimit,
+      );
+    } else {
+      // Keep the large historical sample in memory and refresh only the most
+      // recent candles, rather than downloading thousands of rows every run.
+      final latest = await _fetchDirectCandles(
+        symbol: symbol,
+        interval: interval,
+        limit: 3,
+      );
+      final byOpenTime = <int, Candle>{
+        for (final candle in cached) candle.openTime: candle,
+        for (final candle in latest)
+          if (candle.openTime > 0) candle.openTime: candle,
+      };
+      candles = byOpenTime.values.toList()
+        ..sort((a, b) => a.openTime.compareTo(b.openTime));
+      if (candles.length > historyLimit) {
+        candles = candles.sublist(candles.length - historyLimit);
+      }
+    }
+    _forecastCandleCache[interval] = candles;
     return candles.map((item) => ForecastCandle(
       open: item.open,
       high: item.high,
@@ -610,27 +634,58 @@ class _DashboardPageState extends State<DashboardPage> {
     )).toList();
   }
 
-  Future<void> _refreshForecasts() async {
+  Future<void> _refreshForecasts({bool force = false}) async {
+    final lastComputed = _lastForecastComputedAt;
+    if (!force &&
+        lastComputed != null &&
+        DateTime.now().difference(lastComputed) < const Duration(minutes: 5)) {
+      return;
+    }
     if (_forecastLoading) {
       _forecastQueued = true;
       return;
     }
     final selectedSymbol = _symbol;
+    if (_forecastCacheSymbol != selectedSymbol) {
+      _forecastCandleCache.clear();
+      _forecastCacheSymbol = selectedSymbol;
+      _lastForecastComputedAt = null;
+    }
     if (mounted) setState(() {
       _forecastLoading = true;
       _forecastError = null;
     });
     try {
-      final histories = await Future.wait([
-        _fetchForecastCandles(selectedSymbol, '1m'),
-        _fetchForecastCandles(selectedSymbol, '5m'),
-        _fetchForecastCandles(selectedSymbol, '1h'),
-      ]);
+      const historyLimits = <String, int>{
+        '1m': 3000,
+        '1h': 12000,
+        '1d': 3500,
+      };
+      final intervalEntries = historyLimits.entries.toList();
+      final historyResults = await Future.wait(
+        intervalEntries.map((entry) async {
+          try {
+            return await _fetchForecastCandles(
+              selectedSymbol,
+              entry.key,
+              entry.value,
+            );
+          } catch (_) {
+            return <ForecastCandle>[];
+          }
+        }),
+      );
+      final candlesByInterval = <String, List<ForecastCandle>>{
+        for (var i = 0; i < intervalEntries.length; i++)
+          intervalEntries[i].key: historyResults[i],
+      };
+      if (candlesByInterval.values.every((rows) => rows.isEmpty)) {
+        throw StateError('Binance historical candles could not be loaded for forecasting.');
+      }
       final payload = <String, dynamic>{
         'candles': <String, dynamic>{
-          '1m': histories[0].map(_forecastCandleJson).toList(),
-          '5m': histories[1].map(_forecastCandleJson).toList(),
-          '1h': histories[2].map(_forecastCandleJson).toList(),
+          for (final entry in candlesByInterval.entries)
+            entry.key: entry.value.map(_forecastCandleJson).toList(),
         },
       };
       final raw = await compute(_computeForecasts, payload);
@@ -643,7 +698,11 @@ class _DashboardPageState extends State<DashboardPage> {
         _forecasts
           ..clear()
           ..addAll(results);
+        if (candlesByInterval.values.any((rows) => rows.isEmpty)) {
+          _forecastError = 'Some forecast intervals have incomplete provider history; affected horizons are marked accordingly.';
+        }
       });
+      _lastForecastComputedAt = DateTime.now();
       await _saveForecastSnapshot(selectedSymbol, results);
     } catch (error) {
       if (mounted && selectedSymbol == _symbol) {
@@ -657,7 +716,6 @@ class _DashboardPageState extends State<DashboardPage> {
       }
     }
   }
-
   Map<String, dynamic> _forecastCandleJson(ForecastCandle item) => {
     'open': item.open,
     'high': item.high,
