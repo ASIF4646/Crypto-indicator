@@ -248,8 +248,8 @@ Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
   final recent = candles.length > 50
       ? candles.sublist(candles.length - 50)
       : candles;
-  final support = recent.map((item) => item.low).reduce(math.min);
-  final resistance = recent.map((item) => item.high).reduce(math.max);
+  final support = recent.map((item) => item.low).reduce((a, b) => a < b ? a : b);
+  final resistance = recent.map((item) => item.high).reduce((a, b) => a > b ? a : b);
 
   final trueRanges = <double>[];
   final atrStart = math.max(1, candles.length - 14);
@@ -426,7 +426,7 @@ class _DashboardPageState extends State<DashboardPage> {
   int _chartBarsFor(String interval) {
     final days = _chartRanges[_chartRange] ?? 1;
     final minutes = days * 24 * 60;
-    return (minutes / _intervalMinutes(interval)).ceil().clamp(1, 1000);
+    return (minutes / _intervalMinutes(interval)).ceil().clamp(1, 1000).toInt();
   }
 
   List<String> get _availableChartIntervals => _chartIntervals
@@ -515,7 +515,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final byOpenTime = <int, Candle>{};
     int? endTime;
     while (byOpenTime.length < totalLimit) {
-      final pageLimit = (totalLimit - byOpenTime.length).clamp(1, 1000);
+      final pageLimit = (totalLimit - byOpenTime.length).clamp(1, 1000).toInt();
       final page = await _fetchDirectCandles(
         symbol: symbol,
         interval: interval,
@@ -1757,8 +1757,8 @@ class CandleChartPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.width <= 0 || size.height <= 0) return;
-    final minPrice = candles.map((item) => item.low).reduce(math.min);
-    final maxPrice = candles.map((item) => item.high).reduce(math.max);
+    final minPrice = candles.map((item) => item.low).reduce((a, b) => a < b ? a : b);
+    final maxPrice = candles.map((item) => item.high).reduce((a, b) => a > b ? a : b);
     final range = (maxPrice - minPrice).abs() < 0.0000001
         ? 1.0
         : maxPrice - minPrice;
@@ -1801,7 +1801,7 @@ class CandleChartPainter extends CustomPainter {
           : const Color(0xFFFF7185);
       wickPaint.color = color;
       bodyPaint.color = color;
-      volumePaint.color = color.withValues(alpha: 0.42);
+      volumePaint.color = color.withOpacity(0.42);
       canvas.drawLine(
         Offset(x, y(candle.high)),
         Offset(x, y(candle.low)),
