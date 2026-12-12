@@ -741,6 +741,7 @@ class _DashboardPageState extends State<DashboardPage> {
       return;
     }
     if (_newsLoading) return;
+    _lastNewsFetchAt = DateTime.now();
     if (mounted) setState(() {
       _newsLoading = true;
       _newsError = null;
@@ -1024,13 +1025,13 @@ class _DashboardPageState extends State<DashboardPage> {
                         const SizedBox(height: 12),
                         _indicatorCard(wide),
                         const SizedBox(height: 24),
-                        _sectionTitle('AI prediction desk', 'On-device research forecasts for ' + _symbol + ' · 1-minute market refresh'),
+                        _sectionTitle('AI prediction desk', 'Multi-horizon research estimates for ' + _symbol + ' · intraday to yearly'),
                         const SizedBox(height: 12),
                         _predictionCard(),
                         const SizedBox(height: 24),
-                        _sectionTitle('News intelligence', 'News provider setup is a later milestone'),
+                        _sectionTitle('News intelligence', 'Crypto headlines, sentiment and market context'),
                         const SizedBox(height: 12),
-                        _emptyCard('News feed and push alerts will be enabled after a licensed news provider is configured.'),
+                        _newsCard(),
                         const SizedBox(height: 20),
                         _footer(),
                       ],
@@ -1534,6 +1535,100 @@ class _DashboardPageState extends State<DashboardPage> {
           for (final horizon in visibleHorizons)
             if (_forecasts[horizon.label] != null)
               _forecastTile(_forecasts[horizon.label]!),
+        ],
+      ),
+    );
+  }
+
+  Widget _newsCard() {
+    final sentiment = _newsSentiment;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _panelDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Crypto news sentiment',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              if (_newsLoading)
+                const SizedBox(width: 16, height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2)),
+              IconButton(
+                tooltip: 'Refresh market news',
+                onPressed: _newsLoading
+                    ? null
+                    : () => _refreshNews(force: true),
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          Text(
+            _marketConfluence,
+            style: const TextStyle(
+              color: Color(0xFF8DB5FF),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (_newsArticles.isNotEmpty) ...[
+            Text(
+              sentiment.label +
+                  ' · ' + sentiment.articleCount.toString() +
+                  ' headlines · positive keywords ' +
+                  sentiment.positiveMentions.toString() +
+                  ' · negative keywords ' +
+                  sentiment.negativeMentions.toString(),
+              style: const TextStyle(color: Color(0xFFB8C5D8), fontSize: 11),
+            ),
+            const SizedBox(height: 8),
+            for (final article in _newsArticles.take(5))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      article['title']?.toString() ?? 'Untitled headline',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    if ((article['source']?.toString() ?? '').isNotEmpty ||
+                        (article['published_at']?.toString() ?? '').isNotEmpty)
+                      Text(
+                        [
+                          article['source']?.toString(),
+                          article['published_at']?.toString(),
+                        ].whereType<String>().where((item) => item.isNotEmpty).join(' · '),
+                        style: const TextStyle(color: Color(0xFF91A0B8), fontSize: 10),
+                      ),
+                  ],
+                ),
+              ),
+          ] else
+            Text(
+              _newsLoading
+                  ? 'Loading current crypto headlines…'
+                  : (_newsError ?? 'No recent crypto headlines are available.'),
+              style: const TextStyle(color: Color(0xFFB8C5D8), fontSize: 11),
+            ),
+          const SizedBox(height: 6),
+          const Text(
+            'Sentiment is a transparent headline-keyword estimate, not full-article AI analysis. News can be delayed and is not used as a historical training feature.',
+            style: TextStyle(color: Color(0xFF91A0B8), fontSize: 10, height: 1.35),
+          ),
+          if (_lastNewsFetchAt != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(
+                'Last news check: ' +
+                    _lastNewsFetchAt!.toLocal().toString().substring(0, 16),
+                style: const TextStyle(color: Color(0xFF91A0B8), fontSize: 10),
+              ),
+            ),
         ],
       ),
     );
