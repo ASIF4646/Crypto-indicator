@@ -441,9 +441,9 @@ class OnDeviceForecastEngine {
             .clamp(-1.0, 1.0)
             .toDouble();
     final upperWickPct =
-        ((candle.high - math.max(candle.open, candle.close)) / close) * 100.0;
+        ((candle.high - math.max(candle.open, candle.close).toDouble()) / close) * 100.0;
     final lowerWickPct =
-        ((math.min(candle.open, candle.close) - candle.low) / close) * 100.0;
+        ((math.min(candle.open, candle.close).toDouble() - candle.low) / close) * 100.0;
     final atrPct = _atrAt(candles, index, 14) / close * 100.0;
     final bollingerZ = _bollingerZAt(candles, index, 20);
     final vwapDeviation = _vwapDeviationAt(candles, index, 20);
