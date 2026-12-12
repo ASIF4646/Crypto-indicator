@@ -1464,14 +1464,19 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget _predictionCard() {
     if (_forecastLoading && _forecasts.isEmpty) {
-      return _emptyCard('Downloading historical candles and calculating on-device forecasts…');
+      return _emptyCard('Downloading long-range candle history and calculating on-device forecasts…');
     }
     if (_forecastError != null && _forecasts.isEmpty) {
       return _emptyCard('Forecast data unavailable: ' + _forecastError!);
     }
     if (_forecasts.isEmpty) {
-      return _emptyCard('Forecasts are preparing. A reliable signal will only appear after out-of-sample testing.');
+      return _emptyCard('Forecasts are preparing. A probability estimate appears when enough training and calibration history is available.');
     }
+    final visibleHorizons = _forecastFilter == 'All horizons'
+        ? ForecastHorizon.all
+        : ForecastHorizon.all
+            .where((horizon) => horizon.label == _forecastFilter)
+            .toList();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -1484,21 +1489,49 @@ class _DashboardPageState extends State<DashboardPage> {
               const Expanded(
                 child: Text('Forecast horizons', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
+              DropdownButton<String>(
+                value: _forecastFilter,
+                underline: const SizedBox.shrink(),
+                isDense: true,
+                items: [
+                  'All horizons',
+                  ...ForecastHorizon.all.map((item) => item.label),
+                ].map((value) => DropdownMenuItem(
+                  value: value,
+                  child: Text(value, style: const TextStyle(fontSize: 12)),
+                )).toList(),
+                onChanged: _forecastLoading
+                    ? null
+                    : (value) {
+                        if (value != null) _selectForecastFilter(value);
+                      },
+              ),
               if (_forecastLoading)
-                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                const Padding(
+                  padding: EdgeInsets.only(left: 8),
+                  child: SizedBox(width: 16, height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2)),
+                ),
               IconButton(
                 tooltip: 'Recalculate forecasts',
-                onPressed: _forecastLoading ? null : _refreshForecasts,
+                onPressed: _forecastLoading
+                    ? null
+                    : () => _refreshForecasts(force: true),
                 icon: const Icon(Icons.refresh),
               ),
             ],
           ),
           const Text(
-            'A research candidate needs at least 10 non-overlapping test windows, at least 5% Brier improvement over a training-only baseline, and a positive 95% paired-loss confidence bound. Otherwise no signal is shown.',
+            'Price, RSI, EMA, MACD, candle structure, volatility, VWAP and volume are evaluated. Estimates remain visible when validation is weak; only independently validated candidates are marked green.',
             style: TextStyle(color: Color(0xFF91A0B8), fontSize: 11, height: 1.4),
           ),
+          if (_forecastError != null) ...[
+            const SizedBox(height: 6),
+            Text(_forecastError!,
+                style: const TextStyle(color: Color(0xFFFFC56E), fontSize: 10)),
+          ],
           const SizedBox(height: 10),
-          for (final horizon in ForecastHorizon.all)
+          for (final horizon in visibleHorizons)
             if (_forecasts[horizon.label] != null)
               _forecastTile(_forecasts[horizon.label]!),
         ],
@@ -1508,54 +1541,60 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget _forecastTile(ForecastResult result) {
     final title = result.horizon.label;
-    if (result.status == ForecastStatus.insufficientHistory) {
+    if (result.status == ForecastStatus.insufficientHistory ||
+        !result.hasEstimate) {
       return ListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
         title: Text(title),
         subtitle: Text(
-          'Insufficient historical samples · train ' +
-          result.trainingSamples.toString() +
-          ' · validation ' + result.validationSamples.toString() +
-          ' · test ' + result.testSamples.toString() +
-          ' · independent windows ' + result.independentTestBlocks.toString() + '/10',
+          'Not enough training/calibration history · train ' +
+              result.trainingSamples.toString() +
+              ' · validation ' + result.validationSamples.toString() +
+              ' · test ' + result.testSamples.toString(),
         ),
         trailing: const Icon(Icons.hourglass_empty, color: Color(0xFFFFC56E)),
       );
     }
-    if (!result.canDisplaySignal) {
-      return ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        title: Text(title),
-        subtitle: Text(
-          (result.independentTestBlocks < 10
-              ? 'No reliable signal · independent windows ' + result.independentTestBlocks.toString() + '/10'
-              : 'No reliable signal · strict validation threshold not met') +
-          ' · test Brier ' + _format(result.brierScore) +
-          ' vs baseline ' + _format(result.baselineBrierScore),
-        ),
-        trailing: const Icon(Icons.warning_amber_rounded, color: Color(0xFFFFC56E)),
-      );
-    }
+
+    final isValidated = result.canDisplaySignal;
+    final validationText = isValidated
+        ? 'VALIDATED RESEARCH CANDIDATE'
+        : result.independentTestBlocks < 10
+            ? 'UNVALIDATED ESTIMATE · only ' +
+                result.independentTestBlocks.toString() +
+                '/10 independent test windows'
+            : 'UNVALIDATED ESTIMATE · out-of-sample threshold not met';
+    final performanceText = result.brierScore == null
+        ? 'No independent test window available'
+        : 'Test accuracy ' + _percent(result.testAccuracy) +
+            ' · Brier ' + _format(result.brierScore) +
+            ' vs baseline ' + _format(result.baselineBrierScore) +
+            ' · baseline improvement ' +
+            _percent(result.reliabilityImprovementPct == null
+                ? null
+                : result.reliabilityImprovementPct! / 100.0);
+
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      title: Text(title + ' · research candidate'),
+      title: Text(title + (isValidated ? ' · research candidate' : ' · estimate')),
       subtitle: Text(
-        'UP ' + _percent(result.upProbability) +
-        '  |  DOWN ' + _percent(result.downProbability) +
-        '\nExpected move ' + _signedPercent(result.expectedMovePct) +
-        '  |  Historical up avg +' + _format(result.expectedUpsidePct) +
-        '%  |  down avg -' + _format(result.expectedDownsidePct) +
-        '%\nTest accuracy ' + _percent(result.testAccuracy) +
-        '  |  Brier ' + _format(result.brierScore) +
-        '  |  Independent windows ' + result.independentTestBlocks.toString() +
-        '  |  Baseline improvement ' + _percent(result.reliabilityImprovementPct == null
-            ? null
-            : result.reliabilityImprovementPct! / 100.0),
+        validationText +
+            '\nUP ' + _percent(result.upProbability) +
+            '  |  DOWN ' + _percent(result.downProbability) +
+            '\nExpected move ' + _signedPercent(result.expectedMovePct) +
+            '  |  Historical up avg +' + _format(result.expectedUpsidePct) +
+            '%  |  down avg -' + _format(result.expectedDownsidePct) +
+            '%\n' + performanceText +
+            ' · independent windows ' + result.independentTestBlocks.toString(),
       ),
-      trailing: const Icon(Icons.trending_up, color: Color(0xFF43D6A0)),
+      trailing: Icon(
+        isValidated ? Icons.trending_up : Icons.warning_amber_rounded,
+        color: isValidated
+            ? const Color(0xFF43D6A0)
+            : const Color(0xFFFFC56E),
+      ),
     );
   }
 
