@@ -136,7 +136,7 @@ void main() {
     final random = Random(31);
     var price = 80.0;
     final candles = <ForecastCandle>[];
-    for (var index = 0; index < 1800; index++) {
+    for (var index = 0; index < 3000; index++) {
       final next = price * (1 + (random.nextDouble() - 0.49) * 0.025);
       candles.add(ForecastCandle(
         open: price,
