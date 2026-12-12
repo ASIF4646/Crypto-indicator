@@ -29,10 +29,15 @@
 - [ ] Add device notifications with user-controlled alert settings
 
 ## Phase 4 — Forecast research
-- [ ] Define horizons from 10 minutes to yearly and define targets precisely
-- [ ] Build leakage-safe features and chronological walk-forward backtests
-- [ ] Calibrate probabilities and report Brier score, log loss, precision/recall, coverage and error bands
-- [ ] Show expected upside/downside as calibrated ranges, never guaranteed values
+- [ ] Define separate up/down/sideways labels and return targets for each asset and horizon
+- [ ] Build persistent point-in-time data and leakage-safe chronological walk-forward / purged validation
+- [ ] Establish no-change, historical-quantile, logistic and tree-based baselines
+- [ ] Run feature-group ablations: technical, volume/order book, derivatives, on-chain, news, macro/fundamentals
+- [ ] Select stable features with mutual information, RFE, embedded importance and temporal stability checks
+- [ ] Calibrate direction probabilities; report Brier score, log loss, ECE and reliability diagrams
+- [ ] Forecast P10/P25/P50/P75/P90 return quantiles and calibrate prediction intervals
+- [ ] Convert return quantiles into future price levels and threshold probabilities (+1/+2/+5%, -1/-2/-5%)
+- [ ] Report accuracy, range coverage, interval width, sample size and cost-aware performance by asset/horizon/regime
 - [ ] Keep forecasts hidden when data quality, sample size or calibration is insufficient
 
 ## Phase 5 — Paper trading and controlled execution
