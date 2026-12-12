@@ -195,7 +195,7 @@ double? _atr(List<Candle> candles, int period) {
 
 double? _rollingVwap(List<Candle> candles, int period) {
   if (candles.isEmpty || period <= 0) return null;
-  final window = candles.skip(math.max(0, candles.length - period));
+  final window = candles.skip(math.max(0, candles.length - period).toInt());
   var weighted = 0.0;
   var totalVolume = 0.0;
   for (final candle in window) {
@@ -227,7 +227,7 @@ Map<String, double?> _stochastic(List<Candle> candles, int period) {
     final lowest = window.map((item) => item.low).reduce((a, b) => a < b ? a : b);
     values.add(highest == lowest ? 50 : (window.last.close - lowest) / (highest - lowest) * 100);
   }
-  final recent = values.skip(math.max(0, values.length - 3)).toList();
+  final recent = values.skip(math.max(0, values.length - 3).toInt()).toList();
   return {
     'k': values.last,
     'd': recent.length < 3 ? null : recent.reduce((a, b) => a + b) / recent.length,
@@ -320,7 +320,7 @@ Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
   final signal = _ema(macdLine, 9);
   final latestMacd = macdLine.isEmpty ? null : macdLine.last;
   final histogram = latestMacd != null && signal != null ? latestMacd - signal : null;
-  final sampleCount = volumes.length > 1 ? math.min(20, volumes.length - 1) : 0;
+  final sampleCount = volumes.length > 1 ? math.min(20, volumes.length - 1).toInt() : 0;
   final baseline = sampleCount == 0
       ? <double>[]
       : volumes.skip(volumes.length - sampleCount - 1).take(sampleCount).toList();
