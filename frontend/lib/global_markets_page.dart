@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'services/global_crypto_asset.dart';
 
 class GlobalMarketsPage extends StatefulWidget {
   const GlobalMarketsPage({super.key, required this.client});
-
   final SupabaseClient? client;
 
   @override
@@ -14,17 +16,33 @@ class GlobalMarketsPage extends StatefulWidget {
 }
 
 class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
+  static const _marketTypes = <String, String>{
+    'crypto': 'Crypto',
+    'stocks': 'Stocks',
+    'forex': 'Forex',
+    'etfs': 'ETFs',
+    'indices': 'Indices',
+    'commodities': 'Commodities',
+    'funds': 'Funds',
+  };
+
   final _searchController = TextEditingController();
   List<Map<String, dynamic>> _matches = [];
   Map<String, dynamic>? _selected;
   Map<String, dynamic>? _quote;
   List<_StockCandle> _candles = [];
   final Map<String, dynamic> _fundamentals = {};
+  String _marketType = 'crypto';
   String _interval = '1day';
   String? _error;
+  String? _chartMessage;
   bool _searching = false;
   bool _loadingInstrument = false;
   String? _loadingFundamental;
+
+  bool get _isCrypto => _marketType == 'crypto';
+  bool get _canUseTwelveData =>
+      widget.client != null && widget.client!.auth.currentUser != null;
 
   @override
   void dispose() {
@@ -32,10 +50,33 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     super.dispose();
   }
 
+  void _changeMarketType(String value) {
+    if (value == _marketType) return;
+    setState(() {
+      _marketType = value;
+      _interval = '1day';
+      _matches = [];
+      _selected = null;
+      _quote = null;
+      _candles = [];
+      _fundamentals.clear();
+      _error = null;
+      _chartMessage = null;
+      _searchController.clear();
+    });
+  }
+
   Future<Map<String, dynamic>> _invoke(Map<String, dynamic> body) async {
     final client = widget.client;
     if (client == null) {
-      throw StateError('Private data gateway is not configured in this build.');
+      throw StateError(
+        'Twelve Data is not configured in this build. Add the Supabase project URL and publishable key.',
+      );
+    }
+    if (client.auth.currentUser == null) {
+      throw StateError(
+        'Sign in from More features → Account & sync to use stock and other financial-market data.',
+      );
     }
     final response = await client.functions.invoke('market-data', body: body);
     final envelope = Map<String, dynamic>.from(response.data as Map);
@@ -49,23 +90,103 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
 
   Future<void> _search() async {
     final query = _searchController.text.trim();
-    if (query.isEmpty) return;
+    if (query.isEmpty || _searching) return;
+    if (!_isCrypto && !_canUseTwelveData) {
+      setState(() {
+        _error = widget.client == null
+            ? 'Global stocks and other financial instruments need Supabase build settings and a Twelve Data API key.'
+            : 'Sign in from More features → Account & sync before searching financial markets.';
+      });
+      return;
+    }
+
     setState(() {
       _searching = true;
       _error = null;
       _matches = [];
+      _selected = null;
+      _quote = null;
+      _candles = [];
+      _fundamentals.clear();
+      _chartMessage = null;
     });
+
     try {
-      final data = await _invoke({'action': 'search', 'query': query});
-      final rows = data['data'] as List<dynamic>? ?? const [];
+      List<Map<String, dynamic>> results;
+      if (_isCrypto) {
+        final uri = Uri.https('api.coinpaprika.com', '/v1/search', {
+          'q': query,
+          'c': 'currencies',
+          'limit': '30',
+        });
+        final response = await http.get(uri).timeout(const Duration(seconds: 20));
+        if (response.statusCode != 200) {
+          throw StateError('CoinPaprika search returned HTTP ' + response.statusCode.toString() + '.');
+        }
+        final payload = jsonDecode(response.body) as Map<String, dynamic>;
+        results = GlobalCryptoAsset.fromSearchResponse(payload)
+            .map((asset) => asset.toInstrumentMap())
+            .toList();
+      } else {
+        final data = await _invoke({'action': 'search', 'query': query});
+        final rows = data['data'] as List<dynamic>? ?? const [];
+        results = rows
+            .whereType<Map>()
+            .map((item) {
+              final row = Map<String, dynamic>.from(item);
+              row['name'] ??= row['instrument_name'];
+              row['instrument_type'] ??= row['type'];
+              row['provider'] = 'Twelve Data';
+              return row;
+            })
+            .where(_matchesMarketType)
+            .toList();
+      }
+
       if (!mounted) return;
       setState(() {
-        _matches = rows.map((item) => Map<String, dynamic>.from(item as Map)).toList();
+        _matches = results;
+        if (results.isEmpty) {
+          _error = _isCrypto
+              ? 'No active cryptocurrency matched that search.'
+              : 'No ' + _marketTypes[_marketType]! +
+                  ' match was returned. Try a ticker, company name or a more specific search.';
+        }
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  bool _matchesMarketType(Map<String, dynamic> row) {
+    final type = (row['instrument_type'] ?? row['type'] ?? '')
+        .toString()
+        .toLowerCase();
+    if (type.isEmpty) return false;
+
+    switch (_marketType) {
+      case 'stocks':
+        return type.contains('stock') ||
+            type.contains('depositary receipt') ||
+            type.contains('reit') ||
+            type.contains('partnership') ||
+            type.contains('warrant');
+      case 'forex':
+        return type.contains('physical currency') ||
+            type == 'currency' ||
+            type.contains('forex');
+      case 'etfs':
+        return type == 'etf' || type.contains('exchange-traded note');
+      case 'indices':
+        return type.contains('index');
+      case 'commodities':
+        return type.contains('commodity') || type.contains('commodities');
+      case 'funds':
+        return type.contains('fund');
+      default:
+        return false;
     }
   }
 
@@ -77,8 +198,97 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
       _fundamentals.clear();
       _loadingInstrument = true;
       _error = null;
+      _chartMessage = null;
+      if (_isCrypto) _interval = '1day';
     });
-    await _loadInstrument();
+    if (_isCrypto) {
+      await _loadCryptoInstrument(instrument);
+    } else {
+      await _loadInstrument();
+    }
+  }
+
+  Future<void> _loadCryptoInstrument(Map<String, dynamic> instrument) async {
+    final id = instrument['id']?.toString();
+    if (id == null || id.isEmpty) {
+      if (mounted) setState(() => _loadingInstrument = false);
+      return;
+    }
+    setState(() {
+      _loadingInstrument = true;
+      _error = null;
+    });
+
+    try {
+      final tickerUri = Uri.https('api.coinpaprika.com', '/v1/tickers/' + id);
+      final tickerResponse = await http.get(tickerUri).timeout(const Duration(seconds: 20));
+      if (tickerResponse.statusCode != 200) {
+        throw StateError(
+          'CoinPaprika could not return this coin price (HTTP ' +
+              tickerResponse.statusCode.toString() + ').',
+        );
+      }
+
+      final ticker = jsonDecode(tickerResponse.body) as Map<String, dynamic>;
+      final quotes = Map<String, dynamic>.from(ticker['quotes'] as Map);
+      final usd = Map<String, dynamic>.from(quotes['USD'] as Map);
+      final quote = <String, dynamic>{
+        'price': usd['price'],
+        'percent_change': usd['percent_change_24h'],
+        'market_cap': usd['market_cap'],
+        'volume_24h': usd['volume_24h'],
+        'last_updated': ticker['last_updated'],
+        'source': 'CoinPaprika',
+      };
+
+      List<_StockCandle> candles = [];
+      String? chartMessage;
+      try {
+        final end = DateTime.now().toUtc();
+        final start = end.subtract(const Duration(days: 90));
+        final uri = Uri.https(
+          'api.coinpaprika.com',
+          '/v1/coins/' + id + '/ohlcv/historical',
+          {'start': _dateOnly(start), 'end': _dateOnly(end)},
+        );
+        final response = await http.get(uri).timeout(const Duration(seconds: 25));
+        if (response.statusCode == 200) {
+          final rows = jsonDecode(response.body) as List<dynamic>;
+          candles = rows.whereType<Map>().map((item) {
+            final row = Map<String, dynamic>.from(item);
+            return _StockCandle(
+              date: row['time_open']?.toString() ??
+                  row['time_close']?.toString() ??
+                  '',
+              open: _number(row['open']),
+              high: _number(row['high']),
+              low: _number(row['low']),
+              close: _number(row['close']),
+            );
+          }).where((item) => item.open > 0 && item.close > 0).toList()
+            ..sort((a, b) => a.date.compareTo(b.date));
+        } else {
+          chartMessage = 'Daily chart history is not available on the current CoinPaprika access tier.';
+        }
+      } catch (_) {
+        chartMessage = 'Price is available, but historical candles could not be loaded.';
+      }
+
+      if (!mounted || _selected?['id'] != id) return;
+      setState(() {
+        _quote = quote;
+        _candles = candles;
+        _chartMessage = chartMessage;
+      });
+    } catch (error) {
+      if (mounted && _selected?['id'] == id) {
+        setState(() => _error = error.toString());
+      }
+    } finally {
+      if (mounted && _selected?['id'] == id) {
+        setState(() => _loadingInstrument = false);
+      }
+    }
   }
 
   Future<void> _loadInstrument() async {
@@ -90,6 +300,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     setState(() {
       _loadingInstrument = true;
       _error = null;
+      _chartMessage = null;
     });
     try {
       final quoteData = await _invoke({
@@ -105,8 +316,8 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
         if (exchange != null && exchange.isNotEmpty) 'exchange': exchange,
       });
       final values = seriesData['values'] as List<dynamic>? ?? const [];
-      final candles = values.map((item) {
-        final row = Map<String, dynamic>.from(item as Map);
+      final candles = values.whereType<Map>().map((item) {
+        final row = Map<String, dynamic>.from(item);
         return _StockCandle(
           date: row['datetime']?.toString() ?? '',
           open: _number(row['open']),
@@ -116,21 +327,28 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
         );
       }).where((item) => item.open > 0 && item.close > 0).toList()
         ..sort((a, b) => a.date.compareTo(b.date));
-      if (!mounted) return;
+      if (!mounted || _selected?['symbol'] != symbol) return;
       setState(() {
         _quote = quoteData;
         _candles = candles;
+        if (candles.isEmpty) {
+          _chartMessage = 'No candle data returned for this symbol and provider plan.';
+        }
       });
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted && _selected?['symbol'] == symbol) {
+        setState(() => _error = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _loadingInstrument = false);
+      if (mounted && _selected?['symbol'] == symbol) {
+        setState(() => _loadingInstrument = false);
+      }
     }
   }
 
   Future<void> _loadFundamental(String endpoint) async {
     final selected = _selected;
-    if (selected == null) return;
+    if (selected == null || _marketType != 'stocks') return;
     final symbol = selected['symbol']?.toString();
     if (symbol == null || symbol.isEmpty) return;
     setState(() {
@@ -143,7 +361,9 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
         'symbol': symbol,
         if (selected['exchange'] != null) 'exchange': selected['exchange'].toString(),
       });
-      if (mounted) setState(() => _fundamentals[endpoint] = data);
+      if (mounted && _selected?['symbol'] == symbol) {
+        setState(() => _fundamentals[endpoint] = data);
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -151,30 +371,59 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     }
   }
 
+  String _dateOnly(DateTime value) =>
+      value.year.toString().padLeft(4, '0') + '-' +
+      value.month.toString().padLeft(2, '0') + '-' +
+      value.day.toString().padLeft(2, '0');
+
   double _number(dynamic value) => double.tryParse(value?.toString() ?? '') ?? 0;
 
   @override
   Widget build(BuildContext context) {
-    if (widget.client == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Global stock markets')),
-        body: const Padding(
-          padding: EdgeInsets.all(20),
-          child: Text(
-            'Global market data needs the optional Supabase market-data gateway and a Twelve Data API key stored as a server-side secret. This feature does not use your Ubuntu server.',
-          ),
-        ),
-      );
-    }
+    final intervals = _isCrypto
+        ? const <String>['1day']
+        : const <String>['1min', '5min', '15min', '1h', '1day'];
     return Scaffold(
-      appBar: AppBar(title: const Text('Global stock markets')),
+      appBar: AppBar(
+        title: const Text('Global markets'),
+        actions: [
+          IconButton(
+            tooltip: 'Clear selection',
+            onPressed: _selected == null
+                ? null
+                : () => setState(() {
+                      _selected = null;
+                      _quote = null;
+                      _candles = [];
+                      _fundamentals.clear();
+                    }),
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Search stocks by company, ticker, exchange or country. Available markets and fundamentals depend on your data-provider plan.',
+            'Search across global cryptocurrencies and supported financial markets from one place.',
             style: TextStyle(color: Colors.white70, height: 1.4),
           ),
+          const SizedBox(height: 14),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _marketTypes.entries.map((entry) => Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _marketType == entry.key,
+                  onSelected: (_) => _changeMarketType(entry.key),
+                ),
+              )).toList(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _providerNotice(),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -183,35 +432,62 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
                   controller: _searchController,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _search(),
-                  decoration: const InputDecoration(
-                    hintText: 'e.g. Apple, AAPL, RELIANCE',
-                    prefixIcon: Icon(Icons.search),
+                  decoration: InputDecoration(
+                    hintText: _isCrypto
+                        ? 'Search Bitcoin, Ethereum, SOL, XRP…'
+                        : 'Search company, ticker, pair or instrument…',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() {
+                          _matches = [];
+                          _error = null;
+                        });
+                      },
+                      icon: const Icon(Icons.close),
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               FilledButton(
-                onPressed: _searching ? null : _search,
+                onPressed: _searching || (!_isCrypto && !_canUseTwelveData)
+                    ? null
+                    : _search,
                 child: _searching
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Text('Search'),
               ),
             ],
           ),
           if (_searching) const LinearProgressIndicator(),
           if (_matches.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            const Text('Search results', style: TextStyle(fontWeight: FontWeight.w700)),
-            ..._matches.take(20).map((item) => Card(
+            const SizedBox(height: 12),
+            Text(
+              _matches.length.toString() + ' search results',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            ..._matches.take(30).map((item) => Card(
               child: ListTile(
-                title: Text((item['symbol'] ?? '').toString() + ' · ' + (item['name'] ?? '').toString()),
+                title: Text(
+                  (item['symbol'] ?? '').toString() +
+                      ' · ' +
+                      (item['name'] ?? item['instrument_name'] ?? '').toString(),
+                ),
                 subtitle: Text([
                   item['exchange'],
                   item['country'],
                   item['currency'],
+                  item['instrument_type'],
                 ].where((value) => value != null && value.toString().isNotEmpty).join(' · ')),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _selectInstrument(item),
+                onTap: _loadingInstrument ? null : () => _selectInstrument(item),
               ),
             )),
           ],
@@ -226,6 +502,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
                 _selected!['symbol'],
                 _selected!['exchange'],
                 _selected!['country'],
+                _selected!['instrument_type'],
               ].where((value) => value != null && value.toString().isNotEmpty).join(' · '),
               style: const TextStyle(color: Colors.white60),
             ),
@@ -234,20 +511,19 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
             const SizedBox(height: 12),
             Row(
               children: [
-                const Expanded(child: Text('Candlestick chart', style: TextStyle(fontWeight: FontWeight.w700))),
+                const Expanded(
+                  child: Text('Candlestick chart', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
                 DropdownButton<String>(
-                  value: _interval,
-                  items: const [
-                    DropdownMenuItem(value: '1min', child: Text('1 min')),
-                    DropdownMenuItem(value: '5min', child: Text('5 min')),
-                    DropdownMenuItem(value: '15min', child: Text('15 min')),
-                    DropdownMenuItem(value: '1h', child: Text('1 hour')),
-                    DropdownMenuItem(value: '1day', child: Text('1 day')),
-                  ],
+                  value: intervals.contains(_interval) ? _interval : '1day',
+                  items: intervals.map((value) => DropdownMenuItem(
+                    value: value,
+                    child: Text(_intervalLabel(value)),
+                  )).toList(),
                   onChanged: _loadingInstrument ? null : (value) {
                     if (value == null) return;
                     setState(() => _interval = value);
-                    _loadInstrument();
+                    if (!_isCrypto) _loadInstrument();
                   },
                 ),
               ],
@@ -260,50 +536,60 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
                 borderRadius: BorderRadius.circular(14),
               ),
               child: _candles.isEmpty
-                  ? const Center(child: Text('No candle data returned for this symbol and plan.'))
+                  ? Center(
+                      child: Text(
+                        _chartMessage ?? 'Candlestick history is not available.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white60),
+                      ),
+                    )
                   : CustomPaint(
                       painter: _StockCandlePainter(_candles),
                       child: const SizedBox.expand(),
                     ),
             ),
-            const SizedBox(height: 18),
-            const Text('Fundamental analysis', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: const [
-                'profile',
-                'statistics',
-                'income_statement',
-                'balance_sheet',
-                'cash_flow',
-                'earnings',
-                'dividends',
-              ].map((endpoint) => endpoint).map((endpoint) => Builder(
-                builder: (context) => OutlinedButton(
-                  onPressed: _loadingFundamental == null ? () => _loadFundamental(endpoint) : null,
-                  child: Text(endpoint.replaceAll('_', ' ')),
-                ),
-              )).toList(),
-            ),
-            if (_loadingFundamental != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('Loading ' + _loadingFundamental!.replaceAll('_', ' ') + '…'),
-              ),
-            ..._fundamentals.entries.map((entry) => ExpansionTile(
-              title: Text(entry.key.replaceAll('_', ' ').toUpperCase()),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: SelectableText(
-                    JsonEncoder.withIndent('  ').convert(entry.value),
-                    style: const TextStyle(fontSize: 11),
+            if (_marketType == 'stocks') ...[
+              const SizedBox(height: 18),
+              const Text('Fundamental analysis', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: const [
+                  'profile',
+                  'statistics',
+                  'income_statement',
+                  'balance_sheet',
+                  'cash_flow',
+                  'earnings',
+                  'dividends',
+                ].map((endpoint) => endpoint).map((endpoint) => Builder(
+                  builder: (context) => OutlinedButton(
+                    onPressed: _loadingFundamental == null
+                        ? () => _loadFundamental(endpoint)
+                        : null,
+                    child: Text(endpoint.replaceAll('_', ' ')),
                   ),
+                )).toList(),
+              ),
+              if (_loadingFundamental != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('Loading ' + _loadingFundamental!.replaceAll('_', ' ') + '…'),
                 ),
-              ],
-            )),
+              ..._fundamentals.entries.map((entry) => ExpansionTile(
+                title: Text(entry.key.replaceAll('_', ' ').toUpperCase()),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: SelectableText(
+                      const JsonEncoder.withIndent('  ').convert(entry.value),
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+              )),
+            ],
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),
@@ -314,34 +600,84 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     );
   }
 
+  Widget _providerNotice() {
+    if (_isCrypto) {
+      return const Text(
+        'Crypto prices are globally aggregated by CoinPaprika, not copied from one exchange. The free personal-use tier is limited to 2,000 assets and 20,000 requests/month, with prices refreshed up to 10 minutes. Powered by CoinPaprika.',
+        style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
+      );
+    }
+    return Text(
+      _canUseTwelveData
+          ? 'Powered by Twelve Data. Search coverage, live/delayed quotes and chart history depend on your API plan and each exchange entitlement.'
+          : 'Stocks, forex, ETFs, indices, commodities and funds use Twelve Data through a private Supabase gateway. Configure SUPABASE_URL, SUPABASE_ANON_KEY and the server-side TWELVE_DATA_API_KEY, then sign in. Global exchange coverage depends on the provider plan.',
+      style: const TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
+    );
+  }
+
+  String _intervalLabel(String value) {
+    switch (value) {
+      case '1min': return '1 min';
+      case '5min': return '5 min';
+      case '15min': return '15 min';
+      case '1h': return '1 hour';
+      default: return '1 day';
+    }
+  }
+
   Widget _quoteCard(Map<String, dynamic> quote) {
     final price = quote['close'] ?? quote['price'];
-    final change = quote['percent_change'];
+    final change = quote['percent_change'] ?? quote['percent_change_24h'];
     final positive = _number(change) >= 0;
+    final extras = <String>[];
+    if (quote['market_cap'] != null) {
+      extras.add('Market cap: $' + _number(quote['market_cap']).toStringAsFixed(0));
+    }
+    if (quote['volume_24h'] != null) {
+      extras.add('24h volume: $' + _number(quote['volume_24h']).toStringAsFixed(0));
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Latest price', style: TextStyle(color: Colors.white60)),
-                  Text(
-                    price?.toString() ?? '—',
-                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Latest price', style: TextStyle(color: Colors.white60)),
+                      Text(
+                        price?.toString() ?? '—',
+                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                Text(
+                  change == null ? '—' : (positive ? '+' : '') + change.toString() + '%',
+                  style: TextStyle(
+                    color: positive ? const Color(0xFF43D6A0) : const Color(0xFFFF7185),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
-            Text(
-              change == null ? '—' : (positive ? '+' : '') + change.toString() + '%',
-              style: TextStyle(
-                color: positive ? const Color(0xFF43D6A0) : const Color(0xFFFF7185),
-                fontWeight: FontWeight.w700,
+            if (extras.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(extras.join('   ·   '), style: const TextStyle(color: Colors.white60, fontSize: 11)),
+            ],
+            if (quote['last_updated'] != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Source: ' + (quote['source']?.toString() ?? 'Twelve Data') +
+                      ' · Updated ' + quote['last_updated'].toString(),
+                  style: const TextStyle(color: Colors.white38, fontSize: 10),
+                ),
               ),
-            ),
           ],
         ),
       ),
