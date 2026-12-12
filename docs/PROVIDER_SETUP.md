@@ -56,12 +56,19 @@ These two values are public client configuration. RLS, authenticated Edge Functi
 - Free-tier OHLCV history and asset availability are plan-limited. The Binance dashboard remains the source for low-latency intraday USDT spot charts and forecasts.
 - The free tier is not the entire universe of crypto tokens. Full asset coverage requires an eligible paid plan or a separately licensed provider.
 
+### Bangladesh DSE (DSE Intelligence third-party API)
+
+- The DSE Bangladesh category uses the read-only JSON API published by StockChartBD / DSE Intelligence for company search, latest quote and daily history.
+- The provider documents 120 requests/hour per IP, no API key, and asks applications to credit “DSE Intelligence” and “dsebd.org”.
+- This is a third-party republished feed, not an official DSE data service. The provider describes the data as-is with no accuracy warranty; verify prices, corporate disclosures and trading status against the official DSE before relying on them.
+- DSE itself lists official MDS real-time data feeds and EOD data services for licensed access. Use an official DSE feed for regulated or production-grade redistribution.
+
 ### Twelve Data
 
 - Basic is free with 800 API credits per day and includes real-time US equities, forex and crypto, with trial symbols for international exchanges.
 - Global equities coverage and fundamentals depend on the paid tier and the exchange. Grow starts at $29/month for a subset of international markets; Pro starts at $99/month for most international markets; Ultra/Enterprise tiers add broader exchange access. Check the live plan matrix before subscribing.
 - Twelve Data supports multiple asset classes including stocks, forex, crypto, ETFs/funds, indices and commodities, but plan entitlements differ by asset class and exchange.
-- Bangladesh's Dhaka Stock Exchange is not shown in Twelve Data's current public exchange catalogue. A separate licensed source is required for DSE symbols and quotes.
+- Bangladesh's Dhaka Stock Exchange is not shown in Twelve Data's current public exchange catalogue. The app uses the separate third-party DSE Intelligence feed described above; this is not a replacement for official DSE licensing.
 - No plan should be described as covering every exchange in every country.
 - Individual plans are licensed for personal/internal use. If market data is displayed to other app users, customers or the public, a business/commercial data license is required.
 
