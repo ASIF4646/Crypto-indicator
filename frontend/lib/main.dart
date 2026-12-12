@@ -391,6 +391,7 @@ class _DashboardPageState extends State<DashboardPage> {
   List<MarketTicker> _markets = [];
   List<Candle> _candles = [];
   Map<String, dynamic>? _technical;
+  Map<String, dynamic>? _multiTimeframe;
   String _symbol = 'BTCUSDT';
   String _interval = '1m';
   String? _error;
@@ -424,9 +425,13 @@ class _DashboardPageState extends State<DashboardPage> {
     return MarketTicker.fromBinance(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
-  Future<List<Candle>> _fetchDirectCandles() async {
+  Future<List<Candle>> _fetchDirectCandles() =>
+      _fetchDirectCandlesFor(_symbol, _interval, 100);
+
+  Future<List<Candle>> _fetchDirectCandlesFor(
+      String symbol, String interval, int limit) async {
     final uri = Uri.parse(
-      _binanceBase + '/klines?symbol=' + _symbol + '&interval=' + _interval + '&limit=100',
+      _binanceBase + '/klines?symbol=' + symbol + '&interval=' + interval + '&limit=' + limit.toString(),
     );
     final response = await http.get(uri).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
@@ -442,6 +447,7 @@ class _DashboardPageState extends State<DashboardPage> {
       List<MarketTicker> markets;
       List<Candle> candles;
       Map<String, dynamic>? technical;
+      Map<String, dynamic>? multiTimeframe;
 
       if (_useDirectBinance) {
         markets = await Future.wait(
@@ -449,6 +455,27 @@ class _DashboardPageState extends State<DashboardPage> {
         );
         candles = await _fetchDirectCandles();
         technical = _calculateTechnical(candles);
+        final frameNames = ['15m', '1h', '4h', '1d'];
+        final frameCandles = await Future.wait(
+          frameNames.map((frame) => _fetchDirectCandlesFor(_symbol, frame, 200)),
+        );
+        final frameAnalyses = <String, dynamic>{
+          for (var i = 0; i < frameNames.length; i++)
+            frameNames[i]: _calculateTechnical(frameCandles[i]),
+        };
+        final frameScores = frameAnalyses.values
+            .map((item) => (item['technical_score'] as num).toDouble())
+            .toList();
+        final consensusScore = frameScores.reduce((a, b) => a + b) / frameScores.length;
+        multiTimeframe = {
+          'timeframes': frameAnalyses,
+          'consensus': {
+            'score': consensusScore.round(),
+            'bias': consensusScore >= 25
+                ? 'bullish'
+                : consensusScore <= -25 ? 'bearish' : 'mixed_or_neutral',
+          },
+        };
       } else {
         final response = await http.get(_backendUri('/api/v1/market/overview'))
             .timeout(const Duration(seconds: 15));
@@ -481,6 +508,16 @@ class _DashboardPageState extends State<DashboardPage> {
         } catch (_) {
           technical = null;
         }
+        try {
+          final multiResult = await http.get(_backendUri(
+            '/api/v1/analysis/multi-timeframe?symbol=$_symbol',
+          )).timeout(const Duration(seconds: 20));
+          if (multiResult.statusCode == 200) {
+            multiTimeframe = jsonDecode(multiResult.body) as Map<String, dynamic>;
+          }
+        } catch (_) {
+          multiTimeframe = null;
+        }
       }
 
       if (!mounted) return;
@@ -488,6 +525,7 @@ class _DashboardPageState extends State<DashboardPage> {
         _markets = markets;
         _candles = candles;
         _technical = technical;
+        _multiTimeframe = multiTimeframe;
         _lastUpdated = DateTime.now();
         _error = null;
         _loading = false;
@@ -545,9 +583,13 @@ class _DashboardPageState extends State<DashboardPage> {
                         const SizedBox(height: 12),
                         _chartCard(),
                         const SizedBox(height: 24),
-                        _sectionTitle('Technical indicators', 'Recent market conditions, not a future-price guarantee'),
+                        _sectionTitle('Technical indicators', 'Indicator confluence and price-action context, not a future-price guarantee'),
                         const SizedBox(height: 12),
                         _indicatorCard(wide),
+                        const SizedBox(height: 24),
+                        _sectionTitle('Multi-timeframe confirmation', '15m · 1h · 4h · 1d trend agreement'),
+                        const SizedBox(height: 12),
+                        _multiTimeframeCard(),
                         const SizedBox(height: 24),
                         _sectionTitle('AI prediction desk', 'Forecasts are locked until model validation'),
                         const SizedBox(height: 12),
@@ -815,6 +857,48 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
         ),
       );
+
+  Widget _multiTimeframeCard() {
+    final data = _multiTimeframe;
+    if (data == null) {
+      return _emptyCard('Multi-timeframe analysis is unavailable. Check the data connection.');
+    }
+    final timeframes = data['timeframes'] as Map<String, dynamic>? ?? {};
+    final consensus = data['consensus'] as Map<String, dynamic>? ?? {};
+    final frames = ['15m', '1h', '4h', '1d'];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _panelDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 24,
+            runSpacing: 14,
+            children: frames.map((frame) {
+              final item = timeframes[frame] as Map<String, dynamic>? ?? {};
+              final score = item['technical_score'];
+              final bias = item['technical_bias'] ?? item['technical_trend'] ?? 'N/A';
+              return _indicator(frame, bias.toString() + ' · ' + _format(score));
+            }).toList(),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Overall technical consensus: ' +
+                (consensus['bias']?.toString() ?? 'unavailable') +
+                ' · score ' + _format(consensus['score']) + ' / 100',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Timeframe agreement is context, not a calibrated probability. Conflicting timeframes lower signal quality.',
+            style: TextStyle(color: Color(0xFF91A0B8), fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _predictionCard() => Container(
         width: double.infinity,
