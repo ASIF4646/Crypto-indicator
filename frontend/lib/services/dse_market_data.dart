@@ -49,7 +49,7 @@ class DseMarketData {
         'tradingCode',
         'code',
         'ticker',
-      ]).toUpperCase();
+      ])?.toUpperCase() ?? '';
       if (symbol.isEmpty) continue;
       final name = _firstText(row, const [
             'name',
