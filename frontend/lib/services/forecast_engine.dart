@@ -513,6 +513,7 @@ class OnDeviceForecastEngine {
         testSamples: testing,
         independentTestBlocks: 0,
         generatedAt: now,
+        modelVariant: 'unavailable',
       );
 
   _Example? _makeExample(
