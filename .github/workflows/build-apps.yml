@@ -14,6 +14,9 @@ jobs:
   android:
     name: Android APK
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -57,7 +60,7 @@ jobs:
         run: flutter test --no-pub
       - name: Build APK
         working-directory: frontend
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
       - uses: actions/upload-artifact@v4
         with:
           name: MarketPilot-Android-APK
@@ -67,6 +70,9 @@ jobs:
   windows:
     name: Windows desktop package
     runs-on: windows-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Install unzip required by Flutter SDK setup
@@ -108,7 +114,7 @@ jobs:
         run: flutter test --no-pub
       - name: Build Windows app
         working-directory: frontend
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define="SUPABASE_URL=$env:SUPABASE_URL" --dart-define="SUPABASE_ANON_KEY=$env:SUPABASE_ANON_KEY"
       - name: Package Windows portable build
         working-directory: frontend
         shell: pwsh
