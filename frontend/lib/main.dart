@@ -1757,33 +1757,94 @@ class CandleChartPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.width <= 0 || size.height <= 0) return;
-    final minPrice = candles.map((item) => item.low).reduce((a, b) => a < b ? a : b);
-    final maxPrice = candles.map((item) => item.high).reduce((a, b) => a > b ? a : b);
-    final range = (maxPrice - minPrice).abs() < 0.0000001 ? 1.0 : maxPrice - minPrice;
-    const padding = 10.0;
-    final chartHeight = size.height - padding * 2;
+    final minPrice = candles.map((item) => item.low).reduce(math.min);
+    final maxPrice = candles.map((item) => item.high).reduce(math.max);
+    final range = (maxPrice - minPrice).abs() < 0.0000001
+        ? 1.0
+        : maxPrice - minPrice;
+    const horizontalPadding = 10.0;
+    const topPadding = 10.0;
+    final volumeHeight = size.height * 0.18;
+    final volumeTop = size.height - volumeHeight - 5;
+    final priceBottom = volumeTop - 12;
+    final chartHeight = priceBottom - topPadding;
     final slot = size.width / candles.length;
-    final bodyWidth = math.max(2.0, math.min(9.0, slot * 0.62)).toDouble();
-    double y(double price) => padding + ((maxPrice - price) / range) * chartHeight;
+    final bodyWidth = math.max(1.5, math.min(9.0, slot * 0.62)).toDouble();
+    double y(double price) =>
+        topPadding + ((maxPrice - price) / range) * chartHeight;
 
+    final gridPaint = Paint()
+      ..color = const Color(0xFF263650)
+      ..strokeWidth = 0.7;
+    for (var line = 0; line <= 4; line++) {
+      final yLine = topPadding + chartHeight * line / 4;
+      canvas.drawLine(
+        Offset(horizontalPadding, yLine),
+        Offset(size.width - horizontalPadding, yLine),
+        gridPaint,
+      );
+    }
+
+    final maxVolume = candles
+        .map((item) => item.volume)
+        .reduce((a, b) => a > b ? a : b);
     final wickPaint = Paint()..strokeWidth = 1.2;
     final bodyPaint = Paint()..style = PaintingStyle.fill;
+    final volumePaint = Paint()..style = PaintingStyle.fill;
+
     for (var index = 0; index < candles.length; index++) {
       final candle = candles[index];
       final x = slot * index + slot / 2;
       final rising = candle.close >= candle.open;
-      final color = rising ? const Color(0xFF36C995) : const Color(0xFFFF7185);
+      final color = rising
+          ? const Color(0xFF36C995)
+          : const Color(0xFFFF7185);
       wickPaint.color = color;
       bodyPaint.color = color;
-      canvas.drawLine(Offset(x, y(candle.high)), Offset(x, y(candle.low)), wickPaint);
+      volumePaint.color = color.withValues(alpha: 0.42);
+      canvas.drawLine(
+        Offset(x, y(candle.high)),
+        Offset(x, y(candle.low)),
+        wickPaint,
+      );
       final top = math.min(y(candle.open), y(candle.close)).toDouble();
-      final height = math.max(1.5, (y(candle.open) - y(candle.close)).abs()).toDouble();
-      canvas.drawRect(Rect.fromLTWH(x - bodyWidth / 2, top, bodyWidth, height), bodyPaint);
+      final height =
+          math.max(1.5, (y(candle.open) - y(candle.close)).abs()).toDouble();
+      canvas.drawRect(
+        Rect.fromLTWH(x - bodyWidth / 2, top, bodyWidth, height),
+        bodyPaint,
+      );
+      if (maxVolume > 0) {
+        final barHeight = (candle.volume / maxVolume) * volumeHeight;
+        canvas.drawRect(
+          Rect.fromLTWH(
+            x - bodyWidth / 2,
+            size.height - 3 - barHeight,
+            bodyWidth,
+            barHeight,
+          ),
+          volumePaint,
+        );
+      }
     }
+
+    final volumeLabel = TextPainter(
+      text: const TextSpan(
+        text: 'VOLUME',
+        style: TextStyle(
+          color: Color(0xFF91A0B8),
+          fontSize: 8,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    volumeLabel.paint(canvas, Offset(horizontalPadding, volumeTop - 8));
   }
 
   @override
-  bool shouldRepaint(covariant CandleChartPainter oldDelegate) => oldDelegate.candles != candles;
+  bool shouldRepaint(covariant CandleChartPainter oldDelegate) =>
+      oldDelegate.candles != candles;
 }
 
 Map<String, dynamic> _computeForecasts(Map<String, dynamic> payload) {
