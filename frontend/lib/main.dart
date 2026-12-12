@@ -151,11 +151,153 @@ List<double?> _emaSeries(List<double> values, int period) {
   return output;
 }
 
+double? _sma(List<double> values, int period) {
+  if (period <= 0 || values.length < period) return null;
+  return values.skip(values.length - period).reduce((a, b) => a + b) / period;
+}
+
+Map<String, double?> _bollinger(List<double> values, int period) {
+  if (period <= 0 || values.length < period) {
+    return {'middle': null, 'upper': null, 'lower': null, 'bandwidth_pct': null};
+  }
+  final window = values.skip(values.length - period).toList();
+  final middle = window.reduce((a, b) => a + b) / period;
+  final variance = window.map((value) => math.pow(value - middle, 2).toDouble()).reduce((a, b) => a + b) / period;
+  final deviation = math.sqrt(variance);
+  final upper = middle + 2 * deviation;
+  final lower = middle - 2 * deviation;
+  return {
+    'middle': middle,
+    'upper': upper,
+    'lower': lower,
+    'bandwidth_pct': middle == 0 ? null : (upper - lower) / middle * 100,
+  };
+}
+
+double? _atr(List<Candle> candles, int period) {
+  if (period <= 0 || candles.length <= period) return null;
+  final ranges = <double>[];
+  for (var i = 1; i < candles.length; i++) {
+    final current = candles[i];
+    final previousClose = candles[i - 1].close;
+    ranges.add([
+      current.high - current.low,
+      (current.high - previousClose).abs(),
+      (current.low - previousClose).abs(),
+    ].reduce((a, b) => a > b ? a : b));
+  }
+  var value = ranges.take(period).reduce((a, b) => a + b) / period;
+  for (final range in ranges.skip(period)) {
+    value = (value * (period - 1) + range) / period;
+  }
+  return value;
+}
+
+double? _rollingVwap(List<Candle> candles, int period) {
+  if (candles.isEmpty || period <= 0) return null;
+  final window = candles.skip(math.max(0, candles.length - period));
+  var weighted = 0.0;
+  var totalVolume = 0.0;
+  for (final candle in window) {
+    final typical = (candle.high + candle.low + candle.close) / 3;
+    weighted += typical * candle.volume;
+    totalVolume += candle.volume;
+  }
+  return totalVolume <= 0 ? null : weighted / totalVolume;
+}
+
+double _obv(List<Candle> candles) {
+  var value = 0.0;
+  for (var i = 1; i < candles.length; i++) {
+    if (candles[i].close > candles[i - 1].close) {
+      value += candles[i].volume;
+    } else if (candles[i].close < candles[i - 1].close) {
+      value -= candles[i].volume;
+    }
+  }
+  return value;
+}
+
+Map<String, double?> _stochastic(List<Candle> candles, int period) {
+  if (period <= 0 || candles.length < period) return {'k': null, 'd': null};
+  final values = <double>[];
+  for (var end = period; end <= candles.length; end++) {
+    final window = candles.sublist(end - period, end);
+    final highest = window.map((item) => item.high).reduce((a, b) => a > b ? a : b);
+    final lowest = window.map((item) => item.low).reduce((a, b) => a < b ? a : b);
+    values.add(highest == lowest ? 50 : (window.last.close - lowest) / (highest - lowest) * 100);
+  }
+  final recent = values.skip(math.max(0, values.length - 3)).toList();
+  return {
+    'k': values.last,
+    'd': recent.length < 3 ? null : recent.reduce((a, b) => a + b) / recent.length,
+  };
+}
+
+List<String> _candlestickPatterns(List<Candle> candles) {
+  if (candles.isEmpty) return [];
+  final current = candles.last;
+  final range = current.high - current.low;
+  if (range <= 0) return [];
+  final body = (current.close - current.open).abs();
+  final upperWick = current.high - math.max(current.open, current.close);
+  final lowerWick = math.min(current.open, current.close) - current.low;
+  final patterns = <String>[];
+  if (body <= range * 0.10) patterns.add('Doji');
+  if (lowerWick >= math.max(body * 2, range * 0.35) &&
+      upperWick <= range * 0.25 && current.close >= current.open) {
+    patterns.add('Hammer candidate');
+  }
+  if (upperWick >= math.max(body * 2, range * 0.35) &&
+      lowerWick <= range * 0.25 && current.close <= current.open) {
+    patterns.add('Shooting star candidate');
+  }
+  if (candles.length >= 2) {
+    final previous = candles[candles.length - 2];
+    if (previous.close < previous.open && current.close > current.open &&
+        current.open <= previous.close && current.close >= previous.open) {
+      patterns.add('Bullish engulfing');
+    }
+    if (previous.close > previous.open && current.close < current.open &&
+        current.open >= previous.close && current.close <= previous.open) {
+      patterns.add('Bearish engulfing');
+    }
+    if (current.high <= previous.high && current.low >= previous.low) {
+      patterns.add('Inside bar');
+    }
+  }
+  return patterns;
+}
+
+Map<String, double?> _supportResistance(List<Candle> candles, int radius) {
+  if (candles.length < radius * 2 + 1) return {'support': null, 'resistance': null};
+  final supports = <double>[];
+  final resistances = <double>[];
+  final close = candles.last.close;
+  for (var i = radius; i < candles.length - radius; i++) {
+    final window = candles.sublist(i - radius, i + radius + 1);
+    final low = candles[i].low;
+    final high = candles[i].high;
+    if (low == window.map((item) => item.low).reduce((a, b) => a < b ? a : b) && low < close) {
+      supports.add(low);
+    }
+    if (high == window.map((item) => item.high).reduce((a, b) => a > b ? a : b) && high > close) {
+      resistances.add(high);
+    }
+  }
+  return {
+    'support': supports.isEmpty ? null : supports.reduce((a, b) => a > b ? a : b),
+    'resistance': resistances.isEmpty ? null : resistances.reduce((a, b) => a < b ? a : b),
+  };
+}
+
 Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
   final closes = candles.map((item) => item.close).toList();
   final volumes = candles.map((item) => item.volume).toList();
   final ema20 = _ema(closes, 20);
   final ema50 = _ema(closes, 50);
+  final ema100 = _ema(closes, 100);
+  final ema200 = _ema(closes, 200);
   var trend = 'insufficient_history';
   if (ema20 != null && ema50 != null) {
     if (closes.last > ema20 && ema20 > ema50) {
@@ -177,22 +319,64 @@ Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
   }
   final signal = _ema(macdLine, 9);
   final latestMacd = macdLine.isEmpty ? null : macdLine.last;
-  final sampleCount = volumes.length < 20 ? volumes.length : 20;
-  final averageVolume = sampleCount == 0
+  final histogram = latestMacd != null && signal != null ? latestMacd - signal : null;
+  final sampleCount = volumes.length > 1 ? math.min(20, volumes.length - 1) : 0;
+  final baseline = sampleCount == 0
+      ? <double>[]
+      : volumes.skip(volumes.length - sampleCount - 1).take(sampleCount).toList();
+  final averageVolume = baseline.isEmpty
       ? 0.0
-      : volumes.skip(volumes.length - sampleCount).reduce((a, b) => a + b) / sampleCount;
+      : baseline.reduce((a, b) => a + b) / baseline.length;
+  final bands = _bollinger(closes, 20);
+  final atr14 = _atr(candles, 14);
+  final vwap20 = _rollingVwap(candles, 20);
+  final stochastic14 = _stochastic(candles, 14);
+  final scoreParts = <int>[];
+  if (ema20 != null && ema50 != null) scoreParts.add(ema20 > ema50 ? 1 : ema20 < ema50 ? -1 : 0);
+  if (ema20 != null) scoreParts.add(closes.last > ema20 ? 1 : closes.last < ema20 ? -1 : 0);
+  if (histogram != null) scoreParts.add(histogram > 0 ? 1 : histogram < 0 ? -1 : 0);
+  final rsi14 = _rsi(closes, 14);
+  if (rsi14 != null) scoreParts.add(rsi14 > 55 ? 1 : rsi14 < 45 ? -1 : 0);
+  if (vwap20 != null) scoreParts.add(closes.last > vwap20 ? 1 : closes.last < vwap20 ? -1 : 0);
+  final k = stochastic14['k'];
+  final d = stochastic14['d'];
+  if (k != null && d != null) scoreParts.add(k > d ? 1 : k < d ? -1 : 0);
+  final technicalScore = scoreParts.isEmpty
+      ? 0
+      : (100 * scoreParts.reduce((a, b) => a + b) / scoreParts.length).round();
+  final technicalBias = technicalScore >= 25
+      ? 'bullish'
+      : technicalScore <= -25 ? 'bearish' : 'neutral';
 
   return {
     'technical_trend': trend,
+    'technical_bias': technicalBias,
+    'technical_score': technicalScore,
+    'signal_strength': technicalScore.abs() >= 60
+        ? 'strong'
+        : technicalScore.abs() >= 35 ? 'moderate' : 'weak',
     'ema20': ema20,
     'ema50': ema50,
-    'rsi14': _rsi(closes, 14),
+    'ema100': ema100,
+    'ema200': ema200,
+    'sma20': _sma(closes, 20),
+    'sma50': _sma(closes, 50),
+    'rsi14': rsi14,
     'volume_ratio': averageVolume > 0 ? volumes.last / averageVolume : null,
     'macd': {
       'line': latestMacd,
       'signal': signal,
-      'histogram': latestMacd != null && signal != null ? latestMacd - signal : null,
+      'histogram': histogram,
     },
+    'bollinger_bands': bands,
+    'atr14': atr14,
+    'atr14_pct': atr14 != null && closes.last != 0 ? atr14 / closes.last * 100 : null,
+    'stochastic14': stochastic14,
+    'vwap20': vwap20,
+    'obv': _obv(candles),
+    'candlestick_patterns': _candlestickPatterns(candles),
+    'support_resistance': _supportResistance(candles, 2),
+    'interpretation': 'Technical score is indicator agreement, not a calibrated prediction probability.',
   };
 }
 
@@ -369,9 +553,13 @@ class _DashboardPageState extends State<DashboardPage> {
                         const SizedBox(height: 12),
                         _predictionCard(),
                         const SizedBox(height: 24),
-                        _sectionTitle('News intelligence', 'News provider setup is a later milestone'),
+                        _sectionTitle('News intelligence', 'News provider and source verification are pending'),
                         const SizedBox(height: 12),
-                        _emptyCard('News feed and push alerts will be enabled after a licensed news provider is configured.'),
+                        _emptyCard('News headlines, source attribution, sentiment and notifications will appear after a news provider is connected.'),
+                        const SizedBox(height: 24),
+                        _sectionTitle('Fundamental & macro analysis', 'Asset-specific fundamentals require verified market-data providers'),
+                        const SizedBox(height: 12),
+                        _emptyCard('Crypto network metrics, stock financials, FX macro data and gold real-yield context are planned. Missing data will be shown as unavailable, never estimated.'),
                         const SizedBox(height: 20),
                         _footer(),
                       ],
@@ -524,7 +712,7 @@ class _DashboardPageState extends State<DashboardPage> {
             Wrap(
               spacing: 7,
               runSpacing: 7,
-              children: ['1m', '5m', '15m', '1h', '4h', '1d'].map((value) {
+              children: ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '12h', '1d', '3d', '1w', '1M'].map((value) {
                 return ChoiceChip(
                   label: Text(value),
                   selected: _interval == value,
@@ -557,19 +745,54 @@ class _DashboardPageState extends State<DashboardPage> {
     final data = _technical;
     if (data == null) return _emptyCard('Technical indicators are loading or unavailable.');
     final macdData = data['macd'] as Map<String, dynamic>? ?? {};
+    final bands = data['bollinger_bands'] as Map<String, dynamic>? ?? {};
+    final levels = data['support_resistance'] as Map<String, dynamic>? ?? {};
+    final stochasticData = data['stochastic14'] as Map<String, dynamic>? ?? {};
+    final patterns = (data['candlestick_patterns'] as List<dynamic>? ?? []).join(', ');
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: _panelDecoration(),
-      child: Wrap(
-        spacing: wide ? 34 : 18,
-        runSpacing: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _indicator('Technical trend', data['technical_trend']?.toString() ?? '—'),
-          _indicator('RSI 14', _format(data['rsi14'])),
-          _indicator('EMA 20', _format(data['ema20'])),
-          _indicator('EMA 50', _format(data['ema50'])),
-          _indicator('MACD histogram', _format(macdData['histogram'])),
-          _indicator('Volume ratio', _format(data['volume_ratio'])),
+          Wrap(
+            spacing: wide ? 34 : 18,
+            runSpacing: 16,
+            children: [
+              _indicator('Technical bias', data['technical_bias']?.toString() ?? data['technical_trend']?.toString() ?? '—'),
+              _indicator('Confluence score', _format(data['technical_score']) + ' / 100'),
+              _indicator('Signal strength', data['signal_strength']?.toString() ?? '—'),
+              _indicator('RSI 14', _format(data['rsi14'])),
+              _indicator('EMA 20', _format(data['ema20'])),
+              _indicator('EMA 50', _format(data['ema50'])),
+              _indicator('EMA 100', _format(data['ema100'])),
+              _indicator('EMA 200', _format(data['ema200'])),
+              _indicator('SMA 20', _format(data['sma20'])),
+              _indicator('SMA 50', _format(data['sma50'])),
+              _indicator('MACD histogram', _format(macdData['histogram'])),
+              _indicator('Volume ratio', _format(data['volume_ratio'])),
+              _indicator('ATR 14', _format(data['atr14'])),
+              _indicator('ATR 14 %', _format(data['atr14_pct'])),
+              _indicator('Stochastic %K', _format(stochasticData['k'])),
+              _indicator('Stochastic %D', _format(stochasticData['d'])),
+              _indicator('VWAP 20', _format(data['vwap20'])),
+              _indicator('OBV', _format(data['obv'])),
+              _indicator('Bollinger upper', _format(bands['upper'])),
+              _indicator('Bollinger lower', _format(bands['lower'])),
+              _indicator('Support', _format(levels['support'])),
+              _indicator('Resistance', _format(levels['resistance'])),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            patterns.isEmpty ? 'Candlestick patterns: no clear pattern detected' : 'Candlestick patterns: ' + patterns,
+            style: const TextStyle(color: Color(0xFFB5C0D1), fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Confluence score is not a prediction probability. Patterns need trend and volume confirmation.',
+            style: TextStyle(color: Color(0xFF91A0B8), fontSize: 10),
+          ),
         ],
       ),
     );
