@@ -433,7 +433,7 @@ class OnDeviceForecastEngine {
         ? 0.0
         : ((ema12 - ema26) / close) * 100.0;
     final bodyPct = ((candle.close - candle.open) / close) * 100.0;
-    final candleRange = math.max(0.0, candle.high - candle.low);
+    final candleRange = math.max(0.0, candle.high - candle.low).toDouble();
     final rangePct = (candleRange / close) * 100.0;
     final closePosition = candleRange <= 0
         ? 0.0
@@ -492,17 +492,17 @@ class OnDeviceForecastEngine {
     var averageLoss = 0.0;
     for (var i = 1; i <= period; i++) {
       final change = candles[i].close - candles[i - 1].close;
-      averageGain += math.max(change, 0.0);
-      averageLoss += math.max(-change, 0.0);
+      averageGain += math.max(change, 0.0).toDouble();
+      averageLoss += math.max(-change, 0.0).toDouble();
     }
     averageGain /= period;
     averageLoss /= period;
     for (var i = period + 1; i <= index; i++) {
       final change = candles[i].close - candles[i - 1].close;
       averageGain =
-          (averageGain * (period - 1) + math.max(change, 0.0)) / period;
+          (averageGain * (period - 1) + math.max(change, 0.0).toDouble()) / period;
       averageLoss =
-          (averageLoss * (period - 1) + math.max(-change, 0.0)) / period;
+          (averageLoss * (period - 1) + math.max(-change, 0.0).toDouble()) / period;
     }
     if (averageLoss == 0) return averageGain == 0 ? 50.0 : 100.0;
     final relativeStrength = averageGain / averageLoss;
@@ -539,7 +539,7 @@ class OnDeviceForecastEngine {
           (candles[i].high - previousClose).abs(),
           (candles[i].low - previousClose).abs(),
         ),
-      );
+      ).toDouble();
       total += trueRange;
     }
     return total / period;
