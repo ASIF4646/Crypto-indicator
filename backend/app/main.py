@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.indicators import analyse_candles
-from app.providers.binance import fetch_klines, fetch_overview
+from app.providers.binance import fetch_klines, fetch_overview, fetch_symbols
 
 app = FastAPI(
     title="MarketPilot AI API",
@@ -54,11 +54,29 @@ async def market_overview() -> dict:
     }
 
 
+@app.get("/api/v1/market/symbols")
+async def market_symbols(
+    query: str = Query(default="", max_length=30),
+    limit: int = Query(default=30, ge=1, le=100),
+) -> dict:
+    try:
+        symbols = await fetch_symbols(query=query, limit=limit)
+    except (httpx.HTTPError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail="Binance symbol directory unavailable") from exc
+    return {
+        "query": query,
+        "count": len(symbols),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "provider": "Binance exchangeInfo",
+        "symbols": symbols,
+    }
+
+
 @app.get("/api/v1/market/klines")
 async def market_klines(
     symbol: str = Query(default="BTCUSDT"),
     interval: str = Query(default="1m"),
-    limit: int = Query(default=100, ge=20, le=500),
+    limit: int = Query(default=100, ge=20, le=1000),
 ) -> dict:
     try:
         candles = await fetch_klines(symbol, interval, limit)
