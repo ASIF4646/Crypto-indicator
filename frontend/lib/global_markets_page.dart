@@ -586,7 +586,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
                   Padding(
                     padding: const EdgeInsets.all(12),
                     child: SelectableText(
-                      const JsonEncoder.withIndent('  ').convert(entry.value),
+                      JsonEncoder.withIndent('  ').convert(entry.value),
                       style: const TextStyle(fontSize: 11),
                     ),
                   ),
