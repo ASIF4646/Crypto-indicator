@@ -1705,7 +1705,8 @@ class _DashboardPageState extends State<DashboardPage> {
     final performanceText = result.brierScore == null
         ? 'No non-overlapping test window available'
         : 'Model ' + result.modelVariant +
-            ' · Test accuracy ' + _percent(result.testAccuracy) +
+            ' · Accuracy ' + _percent(result.testAccuracy) +
+            ' vs baseline ' + _percent(result.baselineAccuracy) +
             ' · Brier ' + _format(result.brierScore) +
             ' vs baseline ' + _format(result.baselineBrierScore) +
             ' · baseline improvement ' +
