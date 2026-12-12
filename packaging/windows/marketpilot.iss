@@ -1,5 +1,5 @@
 #define MyAppName "MarketPilot AI"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.4.1"
 #define MyAppExeName "marketpilot_ai.exe"
 
 [Setup]
@@ -9,11 +9,11 @@ AppVersion={#MyAppVersion}
 DefaultDirName={autopf}\MarketPilot AI
 DefaultGroupName={#MyAppName}
 OutputDir=..\..\frontend\dist
-OutputBaseFilename=MarketPilot-AI-Setup
+OutputBaseFilename=MarketPilot-AI-Setup-0.4.1
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
