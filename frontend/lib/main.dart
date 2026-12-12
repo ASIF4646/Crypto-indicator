@@ -624,6 +624,13 @@ class _DashboardPageState extends State<DashboardPage> {
         candles = candles.sublist(candles.length - historyLimit);
       }
     }
+    // Never train or predict on a still-forming Binance candle. A partial
+    // bar can distort RSI, volume and the live feature vector.
+    final intervalDurationMs = _intervalMinutes(interval) * 60 * 1000;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    candles = candles.where((item) =>
+        item.openTime > 0 &&
+        item.openTime + intervalDurationMs <= nowMs).toList();
     _forecastCandleCache[interval] = candles;
     return candles.map((item) => ForecastCandle(
       open: item.open,
@@ -1549,7 +1556,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
           const Text(
-            'Price, RSI, EMA, MACD, candle structure, volatility, VWAP and volume are evaluated. Estimates remain visible when validation is weak; only independently validated candidates are marked green.',
+            'Price, RSI, EMA, MACD, candle structure, volatility, VWAP and volume are evaluated. Green = validated candidate; blue = unvalidated estimate; amber = insufficient history.',
             style: TextStyle(color: Color(0xFF91A0B8), fontSize: 11, height: 1.4),
           ),
           if (_forecastError != null) ...[
@@ -1679,7 +1686,10 @@ class _DashboardPageState extends State<DashboardPage> {
     }
 
     final isValidated = result.canDisplaySignal;
-    final currentPrice = _markets.isEmpty ? null : _markets.first.lastPrice;
+    final selectedMarket = _markets.where((market) => market.symbol == _symbol);
+    final currentPrice = selectedMarket.isEmpty
+        ? null
+        : selectedMarket.first.lastPrice;
     final expectedPrice = currentPrice != null && result.expectedMovePct != null
         ? currentPrice * (1.0 + result.expectedMovePct! / 100.0)
         : null;
@@ -1692,7 +1702,8 @@ class _DashboardPageState extends State<DashboardPage> {
             : 'UNVALIDATED ESTIMATE · out-of-sample threshold not met';
     final performanceText = result.brierScore == null
         ? 'No non-overlapping test window available'
-        : 'Test accuracy ' + _percent(result.testAccuracy) +
+        : 'Model ' + result.modelVariant +
+            ' · Test accuracy ' + _percent(result.testAccuracy) +
             ' · Brier ' + _format(result.brierScore) +
             ' vs baseline ' + _format(result.baselineBrierScore) +
             ' · baseline improvement ' +
@@ -1716,11 +1727,13 @@ class _DashboardPageState extends State<DashboardPage> {
             '%\n' + performanceText +
             ' · non-overlapping windows ' + result.independentTestBlocks.toString(),
       ),
+      // A weak but computable estimate is informational, not an app error.
+      // Reserve amber warnings for genuinely insufficient history above.
       trailing: Icon(
-        isValidated ? Icons.trending_up : Icons.warning_amber_rounded,
+        isValidated ? Icons.trending_up : Icons.info_outline_rounded,
         color: isValidated
             ? const Color(0xFF43D6A0)
-            : const Color(0xFFFFC56E),
+            : const Color(0xFF8DB5FF),
       ),
     );
   }
