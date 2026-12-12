@@ -664,9 +664,9 @@ class _DashboardPageState extends State<DashboardPage> {
     });
     try {
       const historyLimits = <String, int>{
-        '1m': 3000,
+        '1m': 12000,
         '5m': 12000,
-        '15m': 12000,
+        '15m': 24000,
         '1h': 12000,
         '1d': 3500,
       };
