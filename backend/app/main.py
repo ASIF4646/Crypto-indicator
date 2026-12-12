@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timezone
 
@@ -12,8 +13,8 @@ from app.providers.binance import fetch_klines, fetch_overview
 
 app = FastAPI(
     title="MarketPilot AI API",
-    version="0.2.0",
-    description="Market data and technical-indicator API for desktop and mobile clients.",
+    version="0.3.0",
+    description="Market data and multi-layer technical-analysis API for desktop and mobile clients.",
 )
 
 origins = [
@@ -90,8 +91,54 @@ async def technical_analysis(
         "symbol": symbol.upper(),
         "interval": interval,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "analysis_type": "technical_indicators_not_a_forecast",
+        "analysis_type": "technical_confluence_not_a_forecast",
         **analysis,
+    }
+
+
+@app.get("/api/v1/analysis/multi-timeframe")
+async def multi_timeframe_analysis(
+    symbol: str = Query(default="BTCUSDT"),
+) -> dict:
+    intervals = ("15m", "1h", "4h", "1d")
+    try:
+        candle_sets = await asyncio.gather(
+            *(fetch_klines(symbol, interval, 200) for interval in intervals)
+        )
+        analyses = {
+            interval: analyse_candles(candles)
+            for interval, candles in zip(intervals, candle_sets)
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Multi-timeframe market data unavailable") from exc
+
+    scores = [item["technical_score"] for item in analyses.values()]
+    consensus_score = round(sum(scores) / len(scores)) if scores else 0
+    consensus = (
+        "bullish" if consensus_score >= 25
+        else "bearish" if consensus_score <= -25
+        else "mixed_or_neutral"
+    )
+    return {
+        "symbol": symbol.upper(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "analysis_type": "multi_timeframe_technical_confluence_not_a_forecast",
+        "timeframes": analyses,
+        "consensus": {
+            "bias": consensus,
+            "score": consensus_score,
+            "timeframes_agreeing": sum(
+                1 for item in analyses.values()
+                if item["technical_bias"] == consensus
+            ) if consensus in {"bullish", "bearish"} else 0,
+            "timeframes_total": len(analyses),
+        },
+        "message": (
+            "This consensus summarizes technical indicator agreement across timeframes. "
+            "It is not a calibrated probability or a future-price guarantee."
+        ),
     }
 
 
@@ -106,9 +153,15 @@ async def prediction_status(
         "status": "not_enabled_pending_validation",
         "up_probability": None,
         "down_probability": None,
+        "sideways_probability": None,
         "expected_upside_pct": None,
         "expected_downside_pct": None,
-        "message": "Forecasts are disabled until historical training, walk-forward backtesting and probability calibration are complete.",
+        "calibration_status": "not_calibrated",
+        "backtest_status": "not_run",
+        "message": (
+            "Forecasts remain disabled until historical training, leakage-safe "
+            "walk-forward backtesting and probability calibration are complete."
+        ),
     }
 
 
