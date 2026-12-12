@@ -172,6 +172,10 @@ class OnDeviceForecastEngine {
   }) {
     final now = DateTime.now().toUtc();
     final rsiValues = _rsiSeries(candles, 14);
+    final emaSeries = <int, List<double?>>{
+      for (final period in [12, 20, 26, 50, 200])
+        period: _emaSeries(candles, period),
+    };
     final firstIndex = _warmupBars;
     final lastExclusive = candles.length - horizon.forwardBars;
     final available = lastExclusive - firstIndex;
@@ -187,17 +191,17 @@ class OnDeviceForecastEngine {
     for (var index = firstIndex;
         index < trainBoundary - horizon.forwardBars;
         index++) {
-      final example = _makeExample(candles, index, horizon.forwardBars, rsiValues);
+      final example = _makeExample(candles, index, horizon.forwardBars, rsiValues, emaSeries);
       if (example != null) train.add(example);
     }
     for (var index = trainBoundary;
         index < validationBoundary - horizon.forwardBars;
         index++) {
-      final example = _makeExample(candles, index, horizon.forwardBars, rsiValues);
+      final example = _makeExample(candles, index, horizon.forwardBars, rsiValues, emaSeries);
       if (example != null) validation.add(example);
     }
     for (var index = validationBoundary; index < lastExclusive; index++) {
-      final example = _makeExample(candles, index, horizon.forwardBars, rsiValues);
+      final example = _makeExample(candles, index, horizon.forwardBars, rsiValues, emaSeries);
       if (example != null) test.add(example);
     }
 
@@ -387,7 +391,7 @@ class OnDeviceForecastEngine {
     final lowerConfidenceBound =
         meanPairedImprovement - (1.96 * pairedStandardError);
 
-    final currentFeatures = _featuresAt(candles, candles.length - 1, rsiValues);
+    final currentFeatures = _featuresAt(candles, candles.length - 1, rsiValues, emaSeries);
     if (currentFeatures == null) {
       return _insufficient(
         horizon,
@@ -521,8 +525,9 @@ class OnDeviceForecastEngine {
     int index,
     int horizon,
     List<double?> rsiValues,
+    Map<int, List<double?>> emaSeries,
   ) {
-    final features = _featuresAt(candles, index, rsiValues);
+    final features = _featuresAt(candles, index, rsiValues, emaSeries);
     if (features == null) return null;
     final current = candles[index].close;
     final future = candles[index + horizon].close;
@@ -536,6 +541,7 @@ class OnDeviceForecastEngine {
     List<ForecastCandle> candles,
     int index,
     List<double?> rsiValues,
+    Map<int, List<double?>> emaSeries,
   ) {
     if (index < _warmupBars || index >= candles.length) return null;
     final candle = candles[index];
@@ -547,11 +553,11 @@ class OnDeviceForecastEngine {
       return prior <= 0 ? 0.0 : ((close / prior) - 1.0) * 100.0;
     }
 
-    final ema20 = _emaAt(candles, index, 20);
-    final ema50 = _emaAt(candles, index, 50);
-    final ema200 = _emaAt(candles, index, 200);
-    final ema12 = _emaAt(candles, index, 12);
-    final ema26 = _emaAt(candles, index, 26);
+    final ema20 = emaSeries[20]![index];
+    final ema50 = emaSeries[50]![index];
+    final ema200 = emaSeries[200]![index];
+    final ema12 = emaSeries[12]![index];
+    final ema26 = emaSeries[26]![index];
     final rsi = rsiValues[index];
     final volumeStart = index - 20;
     final averageVolume = candles
@@ -608,14 +614,24 @@ class OnDeviceForecastEngine {
     return features;
   }
 
-  double? _emaAt(List<ForecastCandle> candles, int index, int period) {
-    if (index + 1 < period) return null;
-    var value = candles[index - period + 1].close;
-    final multiplier = 2.0 / (period + 1.0);
-    for (var i = index - period + 2; i <= index; i++) {
-      value = (candles[i].close - value) * multiplier + value;
+  /// Standard EMA seeded with the first period's SMA, then updated
+  /// recursively. Computing the series once avoids inconsistent rolling-window
+  /// EMA seeds and repeated O(period) work for every training example.
+  List<double?> _emaSeries(List<ForecastCandle> candles, int period) {
+    final output = List<double?>.filled(candles.length, null);
+    if (candles.length < period) return output;
+    var value = 0.0;
+    for (var index = 0; index < period; index++) {
+      value += candles[index].close;
     }
-    return value;
+    value /= period;
+    output[period - 1] = value;
+    final multiplier = 2.0 / (period + 1.0);
+    for (var index = period; index < candles.length; index++) {
+      value = (candles[index].close - value) * multiplier + value;
+      output[index] = value;
+    }
+    return output;
   }
 
   /// Compute Wilder RSI once per candle series. Reusing the array for all
