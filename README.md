@@ -6,16 +6,30 @@ Installable market-intelligence app for Windows 10/11 and Android.
 
 - Local-first: market data, indicators and forecast calculations run directly on the installed device.
 - No dependency on the user's Ubuntu/NetSpeed server.
-- BTC/ETH public market data is fetched directly from Binance over HTTPS.
+- Binance powers the low-latency USDT spot dashboard and intraday charts. The Global Markets page also searches globally aggregated crypto assets through CoinPaprika.
 - Local forecast history is encrypted on the device with AES-256-GCM. The encryption key is held in the operating system's secure credential store.
 - Optional private account sync uses Supabase Auth + row-level security. History is encrypted on the client before upload; the cloud stores ciphertext only.
 - No live order execution and no exchange API keys.
-- Global equities, fundamentals and news use authenticated Supabase Edge Functions; provider keys stay server-side.
+- Global equities, forex, ETFs, indices, commodities, funds, fundamentals and news use authenticated Supabase Edge Functions; provider keys stay server-side.
+- Global crypto search uses CoinPaprika's public API, subject to its free-tier asset, request and personal-use limits.
 
 ## Market dashboard
 
-- BTCUSDT and ETHUSDT 24-hour tickers.
+- Searchable Binance USDT spot-pair catalogue for the intraday crypto dashboard.
+- BTC and ETH are the initial defaults; selecting another listed Binance USDT pair refreshes its ticker, candles, indicators and research forecast.
 - Candlestick history for 1m, 5m, 15m, 1h, 4h and 1d chart views.
+
+## Global markets explorer
+
+The Global Markets page provides one search field with market-category filters for:
+
+- Globally aggregated cryptocurrencies (CoinPaprika).
+- Equities/stocks, forex pairs, ETFs, indices, commodities and mutual funds (Twelve Data).
+- Stock quotes, candlesticks and expandable company fundamentals where the selected provider plan supports them.
+
+Coverage is provider- and subscription-dependent; this is not a promise that every listed asset, exchange or market is available. The CoinPaprika free personal-use tier covers up to 2,000 assets, 20,000 requests/month per IP and price refreshes of up to 10 minutes. It requires a visible “Powered by CoinPaprika” credit and is not licensed for public/commercial redistribution. Broader crypto coverage requires an appropriate paid data plan and licence.
+
+Twelve Data requires a server-side API key in Supabase. Its free Basic plan is primarily real-time US equities/forex/crypto with trial international symbols; broader international exchange coverage requires an eligible paid plan. Bangladesh's Dhaka Stock Exchange is not listed in Twelve Data's current public exchange catalogue and needs a separate licensed data source.
 - EMA 20/50, RSI 14, MACD and volume ratio.
 - Market refresh every 60 seconds.
 - Responsive dark interface for Windows and Android.
