@@ -14,9 +14,10 @@
 ## Phase 2 — Technical depth and data reliability
 - [x] Expanded backend technical indicators: SMA/EMA, RSI, MACD, Bollinger Bands, ATR, ADX, stochastic, VWAP and OBV
 - [x] Candidate candlestick patterns and support/resistance levels
-- [x] Multi-timeframe technical-analysis API (15m, 1h, 4h, 1d)
-- [ ] Searchable Binance USDT symbol universe
-- [ ] Add all requested chart intervals and safe aggregation for 10m/20m
+- [x] Multi-timeframe technical-analysis API and dashboard confirmation (15m, 1h, 4h, 1d)
+- [x] Binance USDT-pair directory/search API
+- [x] Native chart intervals plus 10m/20m aggregation in backend and standalone client
+- [ ] Add a dedicated searchable symbol picker to the Flutter dashboard
 - [ ] Add chart overlays, volume/indicator panes and candle tooltips
 - [ ] Add persistent OHLCV storage, stale-data detection, retries, rate limits and audit logs
 - [ ] Add licensed market-data provider for equities, FX and commodities
