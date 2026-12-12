@@ -191,3 +191,18 @@ Not yet implemented in the current client/API:
 **Phase E — Packaging and reliability:** Windows/Android CI, offline/error states, local-first operation, security review and private optional sync.
 
 Acceptance requires that displayed prices show source/time, analysis shows the evidence behind its bias, prediction percentages are empirically calibrated, and all Windows/Android builds pass automated checks.
+
+
+## 13. Research-backed accuracy and return-forecast requirements
+
+See [FORECASTING_ACCURACY_RESEARCH.md](FORECASTING_ACCURACY_RESEARCH.md) for the research review, feature families, model candidates, validation protocol and source list.
+
+The prediction output must separate:
+- Direction probabilities: P(up), P(down), P(sideways).
+- Calibrated return quantiles: P10, P25, P50, P75 and P90.
+- Price projections derived from the current verified price and each return quantile.
+- Threshold probabilities such as the chance of exceeding +1%, +2%, +5% or falling below -1%, -2%, -5%, only when supported by the calibrated return distribution.
+
+For current price P0 and return quantile r_q, calculate projected price as P0 * (1 + r_q). For example, a $50 reference price and a +2% return quantile imply $51.00 at that quantile. The percentage is a forecast return, not the probability of that return.
+
+Do not promise a fixed improvement in accuracy. Establish a baseline and run feature-group ablation experiments. A proposed 2–5 percentage-point balanced-accuracy improvement is an experiment threshold only, not a promised result. Keep forecasts disabled until the untouched chronological test, probability calibration, interval coverage and cost-aware evaluation pass.
