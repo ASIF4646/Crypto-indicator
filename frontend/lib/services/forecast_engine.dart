@@ -199,8 +199,7 @@ class OnDeviceForecastEngine {
 
     // A small/empty held-out test set must not suppress an otherwise
     // computable estimate. It simply cannot become a validated candidate.
-    if (train.length < _minimumTrainSamples ||
-        validation.length < _minimumValidationSamples) {
+    if (train.length < _minimumTrainSamples) {
       return _insufficient(
         horizon,
         now,
@@ -225,10 +224,18 @@ class OnDeviceForecastEngine {
     final scaledTest = test.map((item) => _scaleExample(item, scaler)).toList();
 
     final classifier = _LogisticModel.fit(scaledTrain);
-    final calibrator = _PlattCalibrator.fit(
-      scaledValidation.map((item) => classifier.logit(item.features)).toList(),
-      scaledValidation.map((item) => item.label).toList(),
-    );
+    // If the validation partition is too short (common for young assets at
+    // long horizons), keep a raw scenario estimate but do not calibrate it
+    // or allow it to pass the validated-candidate gate.
+    final hasCalibration = scaledValidation.length >= _minimumValidationSamples;
+    final calibrator = hasCalibration
+        ? _PlattCalibrator.fit(
+            scaledValidation
+                .map((item) => classifier.logit(item.features))
+                .toList(),
+            scaledValidation.map((item) => item.label).toList(),
+          )
+        : const _PlattCalibrator(1.0, 0.0);
 
     // Only non-overlapping forward windows count as independent evidence.
     final independentTest = <_Example>[];
@@ -318,7 +325,8 @@ class OnDeviceForecastEngine {
         .map((item) => item.returnPct.abs())
         .toList();
 
-    final isCandidate = independentTestBlocks >= _minimumIndependentTestBlocks &&
+    final isCandidate = hasCalibration &&
+        independentTestBlocks >= _minimumIndependentTestBlocks &&
         improvement != null &&
         improvement >= _minimumBrierImprovementPct &&
         lowerConfidenceBound > 0.0;
