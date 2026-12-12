@@ -575,6 +575,7 @@ class _DashboardPageState extends State<DashboardPage> {
         _loading = false;
       });
       unawaited(_refreshForecasts());
+      unawaited(_refreshNews());
     } catch (error) {
       if (!mounted) return;
       if (requestedSymbol == null || requestedSymbol == _symbol) {
@@ -716,6 +717,112 @@ class _DashboardPageState extends State<DashboardPage> {
       }
     }
   }
+  Future<void> _refreshNews({bool force = false}) async {
+    final client = widget.supabaseClient;
+    if (client == null) {
+      if (mounted && _newsError == null) {
+        setState(() => _newsError =
+            'News needs Supabase build settings and a configured MarketNewsAPI server key.');
+      }
+      return;
+    }
+    if (client.auth.currentUser == null) {
+      if (mounted && _newsArticles.isEmpty &&
+          _newsError != 'Sign in through More features → Account & sync to load market news.') {
+        setState(() => _newsError =
+            'Sign in through More features → Account & sync to load market news.');
+      }
+      return;
+    }
+    final lastFetched = _lastNewsFetchAt;
+    if (!force &&
+        lastFetched != null &&
+        DateTime.now().difference(lastFetched) < const Duration(hours: 3)) {
+      return;
+    }
+    if (_newsLoading) return;
+    if (mounted) setState(() {
+      _newsLoading = true;
+      _newsError = null;
+    });
+    try {
+      final response = await client.functions.invoke(
+        'market-news',
+        body: {'category': 'crypto', 'limit': 20},
+      );
+      final envelope = Map<String, dynamic>.from(response.data as Map);
+      if (response.status >= 400 || envelope['error'] != null) {
+        throw StateError(
+          envelope['message']?.toString() ??
+              envelope['error']?.toString() ??
+              'Market news request failed.',
+        );
+      }
+      final payload = Map<String, dynamic>.from(envelope['data'] as Map);
+      final rows = payload['data'] as List<dynamic>? ?? const [];
+      final articles = rows
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _newsArticles = articles;
+        _newsError = articles.isEmpty ? 'The news provider returned no recent headlines.' : null;
+        _lastNewsFetchAt = DateTime.now();
+      });
+    } catch (error) {
+      if (mounted) setState(() => _newsError = error.toString());
+    } finally {
+      if (mounted) setState(() => _newsLoading = false);
+    }
+  }
+
+  MarketSentimentSummary get _newsSentiment =>
+      MarketSentimentAnalyzer.analyze(_newsArticles);
+
+  String get _marketConfluence {
+    final data = _technical;
+    if (data == null) return 'Waiting for technical data';
+    var score = 0;
+    final trend = data['technical_trend']?.toString();
+    if (trend == 'bullish') {
+      score += 2;
+    } else if (trend == 'bearish') {
+      score -= 2;
+    }
+    final rsi = (data['rsi14'] as num?)?.toDouble();
+    if (rsi != null) {
+      if (rsi >= 55) {
+        score++;
+      } else if (rsi <= 45) {
+        score--;
+      }
+    }
+    final macd = data['macd'] as Map<String, dynamic>? ?? {};
+    final histogram = (macd['histogram'] as num?)?.toDouble();
+    if (histogram != null) {
+      if (histogram > 0) {
+        score++;
+      } else if (histogram < 0) {
+        score--;
+      }
+    }
+    final volumeRatio = (data['volume_ratio'] as num?)?.toDouble();
+    if (volumeRatio != null && volumeRatio >= 1.3) {
+      if (score > 0) score++;
+      if (score < 0) score--;
+    }
+    final newsScore = _newsSentiment.score;
+    if (newsScore >= 0.2) {
+      score++;
+    } else if (newsScore <= -0.2) {
+      score--;
+    }
+    if (score >= 3) return 'Bullish indicator confluence';
+    if (score <= -3) return 'Bearish indicator confluence';
+    return 'Mixed / neutral confluence';
+  }
+
   Map<String, dynamic> _forecastCandleJson(ForecastCandle item) => {
     'open': item.open,
     'high': item.high,
@@ -845,6 +952,9 @@ class _DashboardPageState extends State<DashboardPage> {
       _candles = [];
       _technical = null;
       _forecasts.clear();
+      _forecastCandleCache.clear();
+      _forecastCacheSymbol = null;
+      _lastForecastComputedAt = null;
       _forecastError = null;
       _error = null;
       _loading = true;
@@ -857,9 +967,25 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   void _selectInterval(String interval) {
-    if (_interval == interval) return;
+    if (_interval == interval || !_availableChartIntervals.contains(interval)) return;
     setState(() => _interval = interval);
     _refresh();
+  }
+
+  void _selectChartRange(String range) {
+    if (_chartRange == range) return;
+    setState(() {
+      _chartRange = range;
+      if (!_availableChartIntervals.contains(_interval)) {
+        _interval = _availableChartIntervals.first;
+      }
+    });
+    _refresh();
+  }
+
+  void _selectForecastFilter(String value) {
+    if (_forecastFilter == value) return;
+    setState(() => _forecastFilter = value);
   }
 
   @override
