@@ -763,7 +763,7 @@ class _Scaler {
     final means = List<double>.filled(featureCount, 0.0);
     final scales = List<double>.filled(featureCount, 0.0);
     for (final row in rows) {
-      for (var i = 0; i < _featureCount; i++) {
+      for (var i = 0; i < featureCount; i++) {
         means[i] += row[i];
       }
     }
@@ -771,7 +771,7 @@ class _Scaler {
       means[i] /= rows.length;
     }
     for (final row in rows) {
-      for (var i = 0; i < _featureCount; i++) {
+      for (var i = 0; i < featureCount; i++) {
         scales[i] += math.pow(row[i] - means[i], 2).toDouble();
       }
     }
