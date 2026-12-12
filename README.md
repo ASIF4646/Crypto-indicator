@@ -24,12 +24,13 @@ Installable market-intelligence app for Windows 10/11 and Android.
 The Global Markets page provides one search field with market-category filters for:
 
 - Globally aggregated cryptocurrencies (CoinPaprika).
-- Equities/stocks, forex pairs, ETFs, indices, commodities and mutual funds (Twelve Data).
+- Bangladesh DSE-listed shares (DSE Intelligence third-party read-only API, with source attribution).
+- International equities/stocks, forex pairs, ETFs, indices, commodities, bonds and mutual funds (Twelve Data).
 - Stock quotes, candlesticks and expandable company fundamentals where the selected provider plan supports them.
 
 Coverage is provider- and subscription-dependent; this is not a promise that every listed asset, exchange or market is available. The CoinPaprika free personal-use tier covers up to 2,000 assets, 20,000 requests/month per IP and price refreshes of up to 10 minutes. It requires a visible “Powered by CoinPaprika” credit and is not licensed for public/commercial redistribution. Broader crypto coverage requires an appropriate paid data plan and licence.
 
-Twelve Data requires a server-side API key in Supabase. Its free Basic plan is primarily real-time US equities/forex/crypto with trial international symbols; broader international exchange coverage requires an eligible paid plan. Bangladesh's Dhaka Stock Exchange is not listed in Twelve Data's current public exchange catalogue and needs a separate licensed data source.
+Twelve Data requires a server-side API key in Supabase. Its free Basic plan is primarily real-time US equities/forex/crypto with trial international symbols; broader international exchange coverage requires an eligible paid plan. Bangladesh's Dhaka Stock Exchange is not listed in Twelve Data's current public exchange catalogue. The DSE category therefore uses a separate third-party DSE Intelligence data API; it is not an official DSE feed and must be verified against official DSE data.
 - EMA 20/50, RSI 14, MACD and volume ratio.
 - Market refresh every 60 seconds.
 - Responsive dark interface for Windows and Android.
