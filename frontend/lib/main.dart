@@ -1558,7 +1558,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
           const Text(
-            'Price, RSI, EMA, MACD, candle structure, volatility, VWAP and volume are evaluated. Green = validated candidate; blue = unvalidated estimate; amber = insufficient history.',
+            'Price, RSI, EMA, MACD, candle structure, volatility, VWAP and volume are evaluated. The model is selected using validation data. Green = validated candidate; blue = unvalidated estimate; amber = insufficient history.',
             style: TextStyle(color: Color(0xFF91A0B8), fontSize: 11, height: 1.4),
           ),
           if (_forecastError != null) ...[
