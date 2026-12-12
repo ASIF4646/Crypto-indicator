@@ -33,11 +33,12 @@
 ## Phase 4 — Global markets, fundamentals and news
 - [x] Select Twelve Data for personal/internal use and add a server-side provider adapter
 - [x] Add CoinPaprika global cryptocurrency search and aggregated quote/candlestick UI (free-tier coverage limits apply)
-- [x] Add one multi-asset search page for crypto, stocks, forex, ETFs, indices, commodities and funds
+- [x] Add Bangladesh DSE company search, quote and daily-history view through a credited third-party API
+- [x] Add one multi-asset search page for crypto, DSE, stocks, forex, ETFs, indices, commodities, bonds and funds
 - [x] Add exchange/symbol search and global stock quote/candlestick UI
 - [ ] Add exchange calendars, timezone and delayed/live-data labels
 - [ ] Configure provider credentials and subscriptions for the user's required exchanges
-- [ ] Add a separately licensed Bangladesh DSE feed; it is not in Twelve Data's current public exchange list
+- [ ] Replace/augment the third-party Bangladesh DSE feed with official DSE MDS/EOD data licensing for production-grade use
 - [x] Add provider-backed global stock candlesticks
 - [ ] Add stock-specific technical indicator calculations
 - [x] Add expandable provider-backed fundamentals sections
@@ -60,4 +61,5 @@
 - Cross-device sync needs the user's Supabase project and independent security tests.
 - Global stocks, forex, ETFs, indices, commodities, funds, fundamentals and news need the user's Supabase project, sign-in, provider plan entitlements and server-side secrets; the UI/proxy is implemented but not activated.
 - Global crypto search is enabled through CoinPaprika's free personal-use tier, which is limited to 2,000 assets and 20,000 requests/month per IP; broader coverage and redistribution require a paid licence.
+- Bangladesh DSE data currently comes from a third-party republisher with a documented 120 requests/hour limit; verify against official DSE and obtain official data rights for production use.
 - No live order execution.
