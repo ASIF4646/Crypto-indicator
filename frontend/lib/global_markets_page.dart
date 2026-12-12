@@ -24,6 +24,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     'indices': 'Indices',
     'commodities': 'Commodities',
     'funds': 'Funds',
+    'bonds': 'Bonds',
   };
 
   final _searchController = TextEditingController();
@@ -185,6 +186,8 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
         return type.contains('commodity') || type.contains('commodities');
       case 'funds':
         return type.contains('fund');
+      case 'bonds':
+        return type.contains('bond') || type.contains('fixed income');
       default:
         return false;
     }
