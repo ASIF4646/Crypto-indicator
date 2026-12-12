@@ -76,6 +76,7 @@ class ForecastResult {
     required this.testSamples,
     required this.independentTestBlocks,
     required this.generatedAt,
+    this.modelVariant = 'compact-9',
   });
 
   final ForecastHorizon horizon;
@@ -94,6 +95,7 @@ class ForecastResult {
   final int testSamples;
   final int independentTestBlocks;
   final DateTime generatedAt;
+  final String modelVariant;
 
   bool get canDisplaySignal => status == ForecastStatus.validatedCandidate;
   bool get hasEstimate => upProbability != null && downProbability != null;
@@ -115,6 +117,7 @@ class ForecastResult {
     'test_samples': testSamples,
     'independent_test_blocks': independentTestBlocks,
     'generated_at': generatedAt.toIso8601String(),
+    'model_variant': modelVariant,
   };
 
   factory ForecastResult.fromJson(Map<String, dynamic> json) {
@@ -142,6 +145,7 @@ class ForecastResult {
       independentTestBlocks:
           (json['independent_test_blocks'] as num?)?.toInt() ?? 0,
       generatedAt: DateTime.parse(json['generated_at'] as String),
+      modelVariant: json['model_variant']?.toString() ?? 'compact-9',
     );
   }
 }
@@ -157,8 +161,8 @@ class OnDeviceForecastEngine {
   static const int _featureCount = 18;
   static const int _minimumTrainSamples = 100;
   static const int _minimumValidationSamples = 30;
-  static const int _maximumTrainingRows = 1200;
-  static const int _maximumCalibrationRows = 1200;
+  static const int _maximumTrainingRows = 1600;
+  static const int _maximumCalibrationRows = 1600;
   static const int _minimumIndependentTestBlocks = 10;
   static const double _minimumBrierImprovementPct = 5.0;
 
@@ -212,48 +216,134 @@ class OnDeviceForecastEngine {
     final sampledTrain = _sampleEvenly(train, _maximumTrainingRows);
     final sampledValidation =
         _sampleEvenly(validation, _maximumCalibrationRows);
-    final scaler = _Scaler.fit(
-      sampledTrain.map((item) => item.features).toList(),
-    );
-    final scaledTrain = sampledTrain
-        .map((item) => _scaleExample(item, scaler))
-        .toList();
-    final scaledValidation = sampledValidation
-        .map((item) => _scaleExample(item, scaler))
-        .toList();
-    final scaledTest = test.map((item) => _scaleExample(item, scaler)).toList();
+    final hasCalibration =
+        sampledValidation.length >= _minimumValidationSamples;
 
-    final classifier = _LogisticModel.fit(scaledTrain);
-    // If the validation partition is too short (common for young assets at
-    // long horizons), keep a raw scenario estimate but do not calibrate it
-    // or allow it to pass the validated-candidate gate.
-    final hasCalibration = scaledValidation.length >= _minimumValidationSamples;
+    // Compare the compact nine-feature model with the expanded model using
+    // chronological validation data. The final test partition is never used
+    // to select the model or tune its parameters.
+    final compactTrain = sampledTrain
+        .map((item) => _projectExample(item, compact: true))
+        .toList();
+    final extendedTrain = sampledTrain;
+    final compactScaler = _Scaler.fit(
+      compactTrain.map((item) => item.features).toList(),
+    );
+    final extendedScaler = _Scaler.fit(
+      extendedTrain.map((item) => item.features).toList(),
+    );
+    final compactScaledTrain = compactTrain
+        .map((item) => _scaleExample(item, compactScaler))
+        .toList();
+    final extendedScaledTrain = extendedTrain
+        .map((item) => _scaleExample(item, extendedScaler))
+        .toList();
+    final compactClassifier = _LogisticModel.fit(
+      compactScaledTrain,
+      epochs: 220,
+      learningRate: 0.04,
+      regularization: 0.003,
+    );
+    final extendedClassifier = _LogisticModel.fit(
+      extendedScaledTrain,
+      epochs: 140,
+      learningRate: 0.025,
+      regularization: 0.012,
+    );
+
+    final compactValidation = sampledValidation
+        .map((item) => _projectExample(item, compact: true))
+        .map((item) => _scaleExample(item, compactScaler))
+        .toList();
+    final extendedValidation = sampledValidation
+        .map((item) => _scaleExample(item, extendedScaler))
+        .toList();
+
+    var selectedCompact = true;
+    if (hasCalibration && compactValidation.length >= 30) {
+      final split = compactValidation.length ~/ 2;
+      final compactCalibrationRows = compactValidation.sublist(0, split);
+      final extendedCalibrationRows = extendedValidation.sublist(0, split);
+      final compactSelectionRows = compactValidation.sublist(split);
+      final extendedSelectionRows = extendedValidation.sublist(split);
+
+      final compactSelectionCalibrator = _PlattCalibrator.fit(
+        compactCalibrationRows
+            .map((item) => compactClassifier.logit(item.features))
+            .toList(),
+        compactCalibrationRows.map((item) => item.label).toList(),
+      );
+      final extendedSelectionCalibrator = _PlattCalibrator.fit(
+        extendedCalibrationRows
+            .map((item) => extendedClassifier.logit(item.features))
+            .toList(),
+        extendedCalibrationRows.map((item) => item.label).toList(),
+      );
+
+      final compactSelectionBrier = _brier(
+        compactSelectionRows.map((item) => item.label).toList(),
+        compactSelectionRows
+            .map((item) => compactSelectionCalibrator
+                .predict(compactClassifier.logit(item.features)))
+            .toList(),
+      );
+      final extendedSelectionBrier = _brier(
+        extendedSelectionRows.map((item) => item.label).toList(),
+        extendedSelectionRows
+            .map((item) => extendedSelectionCalibrator
+                .predict(extendedClassifier.logit(item.features)))
+            .toList(),
+      );
+
+      // Prefer the compact model unless the larger feature set wins by a
+      // measurable validation margin; this reduces unnecessary complexity.
+      selectedCompact = compactSelectionBrier <= extendedSelectionBrier + 0.001;
+    }
+
+    final selectedScaler = selectedCompact ? compactScaler : extendedScaler;
+    final selectedClassifier =
+        selectedCompact ? compactClassifier : extendedClassifier;
+    final selectedValidation =
+        selectedCompact ? compactValidation : extendedValidation;
+    final selectedModelVariant = selectedCompact ? 'compact-9' : 'extended-18';
+
+    // Fit the final calibrator on the complete validation partition after
+    // model selection. Held-out test observations remain untouched.
     final calibrator = hasCalibration
         ? _PlattCalibrator.fit(
-            scaledValidation
-                .map((item) => classifier.logit(item.features))
+            selectedValidation
+                .map((item) => selectedClassifier.logit(item.features))
                 .toList(),
-            scaledValidation.map((item) => item.label).toList(),
+            selectedValidation.map((item) => item.label).toList(),
           )
         : const _PlattCalibrator(1.0, 0.0);
+
+    final selectedTest = test.map((item) {
+      final projected = selectedCompact
+          ? _projectExample(item, compact: true)
+          : item;
+      return _scaleExample(projected, selectedScaler);
+    }).toList();
 
     // Only non-overlapping forward windows count as independent evidence.
     final independentTest = <_Example>[];
     for (var index = 0;
-        index < scaledTest.length;
+        index < selectedTest.length;
         index += horizon.forwardBars) {
-      independentTest.add(scaledTest[index]);
+      independentTest.add(selectedTest[index]);
     }
     final independentTestBlocks = independentTest.length;
     final testLabels = independentTest.map((item) => item.label).toList();
     final testProbabilities = independentTest
-        .map((item) => calibrator.predict(classifier.logit(item.features)))
+        .map((item) =>
+            calibrator.predict(selectedClassifier.logit(item.features)))
         .toList();
 
-    final trainingBaseRate = scaledTrain
+    final trainingBaseRate = sampledTrain
             .map((item) => item.label)
             .reduce((a, b) => a + b) /
-        scaledTrain.length;
+        sampledTrain.length;
+    final regressionTrain = extendedScaledTrain;
     final modelBrier = testLabels.isEmpty
         ? null
         : _brier(testLabels, testProbabilities);
@@ -308,12 +398,15 @@ class OnDeviceForecastEngine {
       );
     }
 
+    final selectedCurrentFeatures = selectedCompact
+        ? _projectFeatures(currentFeatures, compact: true)
+        : currentFeatures;
     final currentProbability = calibrator.predict(
-      classifier.logit(scaler.transform(currentFeatures)),
+      selectedClassifier.logit(selectedScaler.transform(selectedCurrentFeatures)),
     );
-    final regressor = _LinearModel.fit(scaledTrain);
+    final regressor = _LinearModel.fit(regressionTrain);
     final predictedMove =
-        regressor.predict(scaler.transform(currentFeatures));
+        regressor.predict(extendedScaler.transform(currentFeatures));
     final expectedMove =
         predictedMove.isFinite ? predictedMove.clamp(-100.0, 100.0).toDouble() : null;
     final positiveReturns = train
@@ -352,6 +445,7 @@ class OnDeviceForecastEngine {
       testSamples: test.length,
       independentTestBlocks: independentTestBlocks,
       generatedAt: now,
+      modelVariant: selectedModelVariant,
     );
   }
 
@@ -360,6 +454,30 @@ class OnDeviceForecastEngine {
         item.label,
         item.returnPct,
       );
+
+  _Example _projectExample(_Example item, {required bool compact}) => _Example(
+        _projectFeatures(item.features, compact: compact),
+        item.label,
+        item.returnPct,
+      );
+
+  List<double> _projectFeatures(
+    List<double> features, {
+    required bool compact,
+  }) {
+    if (!compact) return features;
+    return [
+      features[0],
+      features[1],
+      features[2],
+      features[3],
+      features[4],
+      features[5],
+      features[7],
+      features[8],
+      features[9] + (features[10] * 0.25),
+    ];
+  }
 
   List<_Example> _sampleEvenly(List<_Example> rows, int maximum) {
     if (rows.length <= maximum) return rows;
@@ -640,14 +758,15 @@ class _Scaler {
   final List<double> scales;
 
   factory _Scaler.fit(List<List<double>> rows) {
-    final means = List<double>.filled(_featureCount, 0.0);
-    final scales = List<double>.filled(_featureCount, 0.0);
+    final featureCount = rows.first.length;
+    final means = List<double>.filled(featureCount, 0.0);
+    final scales = List<double>.filled(featureCount, 0.0);
     for (final row in rows) {
       for (var i = 0; i < _featureCount; i++) {
         means[i] += row[i];
       }
     }
-    for (var i = 0; i < _featureCount; i++) {
+    for (var i = 0; i < featureCount; i++) {
       means[i] /= rows.length;
     }
     for (final row in rows) {
@@ -655,7 +774,7 @@ class _Scaler {
         scales[i] += math.pow(row[i] - means[i], 2).toDouble();
       }
     }
-    for (var i = 0; i < _featureCount; i++) {
+    for (var i = 0; i < featureCount; i++) {
       scales[i] = math.sqrt(scales[i] / rows.length);
       if (scales[i] < 1e-8) scales[i] = 1.0;
     }
@@ -663,7 +782,7 @@ class _Scaler {
   }
 
   List<double> transform(List<double> values) => List<double>.generate(
-        _featureCount,
+        means.length,
         (index) => ((values[index] - means[index]) / scales[index])
             .clamp(-8.0, 8.0)
             .toDouble(),
@@ -676,17 +795,21 @@ class _LogisticModel {
   _LogisticModel(this.weights);
   final List<double> weights;
 
-  factory _LogisticModel.fit(List<_Example> examples) {
-    final weights = List<double>.filled(_featureCount + 1, 0.0);
-    const learningRate = 0.035;
-    const regularization = 0.004;
-    for (var epoch = 0; epoch < 100; epoch++) {
+  factory _LogisticModel.fit(
+    List<_Example> examples, {
+    required int epochs,
+    required double learningRate,
+    required double regularization,
+  }) {
+    final featureCount = examples.first.features.length;
+    final weights = List<double>.filled(featureCount + 1, 0.0);
+    for (var epoch = 0; epoch < epochs; epoch++) {
       final gradients = List<double>.filled(weights.length, 0.0);
       for (final example in examples) {
         final error =
             _sigmoid(_dot(weights, example.features)) - example.label;
         gradients[0] += error;
-        for (var i = 0; i < _featureCount; i++) {
+        for (var i = 0; i < featureCount; i++) {
           gradients[i + 1] += error * example.features[i];
         }
       }
