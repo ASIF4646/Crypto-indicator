@@ -10,8 +10,9 @@ import httpx
 
 BASE_URL = os.getenv("BINANCE_BASE_URL", "https://data-api.binance.vision/api/v3").rstrip("/")
 DEFAULT_SYMBOLS = ("BTCUSDT", "ETHUSDT")
+CUSTOM_MINUTE_INTERVALS = {"10m": 10, "20m": 20}
 INTERVALS = (
-    "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h",
+    "1m", "3m", "5m", "10m", "15m", "20m", "30m", "1h", "2h", "4h",
     "6h", "12h", "1d", "3d", "1w", "1M",
 )
 _SYMBOL_CACHE: list[dict[str, str]] | None = None
@@ -64,6 +65,52 @@ async def fetch_symbols(query: str = "", limit: int = 30) -> list[dict[str, str]
     return matches[:safe_limit]
 
 
+def _aggregate_minute_rows(rows: list[list[Any]], minutes: int, limit: int) -> list[dict[str, Any]]:
+    bucket_ms = minutes * 60_000
+    grouped: dict[int, list[list[Any]]] = {}
+    for row in rows:
+        bucket = (int(row[0]) // bucket_ms) * bucket_ms
+        grouped.setdefault(bucket, []).append(row)
+
+    ordered = sorted(grouped.items())
+    candles: list[dict[str, Any]] = []
+    for index, (bucket, group) in enumerate(ordered):
+        if len(group) < minutes and index != len(ordered) - 1:
+            continue
+        candles.append({
+            "open_time": bucket,
+            "open": float(group[0][1]),
+            "high": max(float(row[2]) for row in group),
+            "low": min(float(row[3]) for row in group),
+            "close": float(group[-1][4]),
+            "volume": sum(float(row[5]) for row in group),
+            "close_time": int(group[-1][6]),
+        })
+    return candles[-limit:]
+
+
+async def _fetch_minute_history(symbol: str, target_count: int) -> list[list[Any]]:
+    rows = await _get(
+        "/klines",
+        {"symbol": symbol, "interval": "1m", "limit": min(target_count, 1000)},
+    )
+    while rows and len(rows) < target_count:
+        oldest_open_time = int(rows[0][0])
+        older = await _get(
+            "/klines",
+            {
+                "symbol": symbol,
+                "interval": "1m",
+                "limit": min(target_count - len(rows), 1000),
+                "endTime": oldest_open_time - 1,
+            },
+        )
+        if not older:
+            break
+        rows = older + rows
+    return rows
+
+
 async def fetch_ticker(symbol: str) -> dict[str, Any]:
     symbol = validate_symbol(symbol)
     raw = await _get("/ticker/24hr", {"symbol": symbol})
@@ -87,6 +134,12 @@ async def fetch_klines(symbol: str, interval: str, limit: int = 100) -> list[dic
     symbol = validate_symbol(symbol)
     interval = validate_interval(interval)
     safe_limit = max(20, min(int(limit), 1000))
+
+    if interval in CUSTOM_MINUTE_INTERVALS:
+        minutes = CUSTOM_MINUTE_INTERVALS[interval]
+        minute_rows = await _fetch_minute_history(symbol, safe_limit * minutes)
+        return _aggregate_minute_rows(minute_rows, minutes, safe_limit)
+
     rows = await _get("/klines", {"symbol": symbol, "interval": interval, "limit": safe_limit})
     return [
         {
