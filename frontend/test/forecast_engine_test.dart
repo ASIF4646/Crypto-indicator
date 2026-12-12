@@ -29,6 +29,18 @@ void main() {
         '1 year',
       ],
     );
+    expect(
+      ForecastHorizon.all
+          .where((item) => item.label == '1 hour' || item.label == '2 hours')
+          .every((item) => item.interval == '5m'),
+      isTrue,
+    );
+    expect(
+      ForecastHorizon.all
+          .firstWhere((item) => item.label == '4 hours')
+          .interval,
+      '15m',
+    );
   });
 
   test('engine refuses an estimate when training history is insufficient', () {
