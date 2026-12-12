@@ -933,35 +933,135 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _predictionCard() => Container(
+  Widget _predictionCard() {
+    MarketTicker? selectedMarket;
+    for (final market in _markets) {
+      if (market.symbol == _symbol) {
+        selectedMarket = market;
+        break;
+      }
+    }
+    final currentPrice = selectedMarket == null
+        ? 'Unavailable'
+        : '\
+
+  Widget _emptyCard(String message) => Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(17),
-        decoration: BoxDecoration(
-          color: const Color(0xFF242B3A),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFF515B70)),
-        ),
-        child: const Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.lock_outline_rounded, color: Color(0xFFFFC56E), size: 25),
-            SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Predictions not enabled yet', style: TextStyle(fontWeight: FontWeight.w700)),
-                  SizedBox(height: 6),
-                  Text(
-                    'Up/down probability and expected percentage movement will appear only after the forecasting model passes historical and out-of-sample validation. No made-up signals are shown.',
-                    style: TextStyle(color: Color(0xFFB5C0D1), fontSize: 12, height: 1.4),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+        padding: const EdgeInsets.all(16),
+        decoration: _panelDecoration(),
+        child: Text(message, style: const TextStyle(color: Color(0xFF9BAAC3), fontSize: 12)),
       );
+
+  BoxDecoration _panelDecoration() => BoxDecoration(
+        color: const Color(0xFF141E31),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF263650)),
+      );
+
+  Widget _footer() => Row(
+        children: [
+          const Icon(Icons.shield_outlined, size: 15, color: Color(0xFF91A0B8)),
+          const SizedBox(width: 7),
+          const Expanded(
+            child: Text('Research tool only · Not financial advice · No live order execution',
+                style: TextStyle(color: Color(0xFF91A0B8), fontSize: 10)),
+          ),
+          if (_lastUpdated != null)
+            Text('Updated ' + _lastUpdated!.toLocal().toString().substring(11, 19),
+                style: const TextStyle(color: Color(0xFF91A0B8), fontSize: 10)),
+        ],
+      );
+}
+
+class CandleChartPainter extends CustomPainter {
+  CandleChartPainter(this.candles);
+  final List<Candle> candles;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (candles.isEmpty || size.width <= 0 || size.height <= 0) return;
+    final minPrice = candles.map((item) => item.low).reduce((a, b) => a < b ? a : b);
+    final maxPrice = candles.map((item) => item.high).reduce((a, b) => a > b ? a : b);
+    final range = (maxPrice - minPrice).abs() < 0.0000001 ? 1.0 : maxPrice - minPrice;
+    const padding = 10.0;
+    final chartHeight = size.height - padding * 2;
+    final slot = size.width / candles.length;
+    final bodyWidth = math.max(2.0, math.min(9.0, slot * 0.62)).toDouble();
+    double y(double price) => padding + ((maxPrice - price) / range) * chartHeight;
+
+    final wickPaint = Paint()..strokeWidth = 1.2;
+    final bodyPaint = Paint()..style = PaintingStyle.fill;
+    for (var index = 0; index < candles.length; index++) {
+      final candle = candles[index];
+      final x = slot * index + slot / 2;
+      final rising = candle.close >= candle.open;
+      final color = rising ? const Color(0xFF36C995) : const Color(0xFFFF7185);
+      wickPaint.color = color;
+      bodyPaint.color = color;
+      canvas.drawLine(Offset(x, y(candle.high)), Offset(x, y(candle.low)), wickPaint);
+      final top = math.min(y(candle.open), y(candle.close)).toDouble();
+      final height = math.max(1.5, (y(candle.open) - y(candle.close)).abs()).toDouble();
+      canvas.drawRect(Rect.fromLTWH(x - bodyWidth / 2, top, bodyWidth, height), bodyPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CandleChartPainter oldDelegate) => oldDelegate.candles != candles;
+}
+ + _format(selectedMarket.lastPrice) + ' USDT';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: const Color(0xFF242B3A),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF515B70)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.lock_outline_rounded, color: Color(0xFFFFC56E), size: 23),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Validated forecast is not enabled yet',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _indicator('Current spot reference', currentPrice),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 22,
+            runSpacing: 16,
+            children: [
+              _indicator('P(UP)', '—'),
+              _indicator('P(DOWN)', '—'),
+              _indicator('P(SIDEWAYS)', '—'),
+              _indicator('Median move', '— %'),
+              _indicator('P10 price', '—'),
+              _indicator('P90 price', '—'),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'The forecast panel will show the probability of direction separately from the expected percentage move. Return quantiles will be converted into a lower, median and upper projected price range.',
+            style: TextStyle(color: Color(0xFFB5C0D1), fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'No forecast percentages are displayed until the model passes chronological backtesting and probability/range calibration.',
+            style: TextStyle(color: Color(0xFFFFC56E), fontSize: 11, height: 1.35),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _emptyCard(String message) => Container(
         width: double.infinity,
