@@ -9,35 +9,40 @@
 - [x] 60-second client refresh
 - [x] CI workflows for Windows and Android builds
 - [ ] Run Flutter builds and resolve platform-specific issues on CI
-- [ ] Deploy the API over HTTPS for independent Android use
+- [ ] Deploy the API over HTTPS for optional advanced services
 
-## Phase 2 — Data reliability and history
-- Add persistent OHLCV storage (PostgreSQL/TimescaleDB).
-- Add provider health, stale-data detection, retries, rate limits and audit logs.
-- Add licensed market-data provider for equities, FX and commodities.
-- Add exchange calendars, timezone handling and symbol metadata.
+## Phase 2 — Technical depth and data reliability
+- [x] Expanded backend technical indicators: SMA/EMA, RSI, MACD, Bollinger Bands, ATR, ADX, stochastic, VWAP and OBV
+- [x] Candidate candlestick patterns and support/resistance levels
+- [x] Multi-timeframe technical-analysis API (15m, 1h, 4h, 1d)
+- [ ] Searchable Binance USDT symbol universe
+- [ ] Add all requested chart intervals and safe aggregation for 10m/20m
+- [ ] Add chart overlays, volume/indicator panes and candle tooltips
+- [ ] Add persistent OHLCV storage, stale-data detection, retries, rate limits and audit logs
+- [ ] Add licensed market-data provider for equities, FX and commodities
 
 ## Phase 3 — News and fundamentals
-- Integrate a licensed news provider and source attribution.
-- Add news deduplication and sentiment with confidence/uncertainty.
-- Add fundamentals only where the provider grants rights to display the data.
-- Add device notifications with user-controlled alert settings.
+- [ ] Integrate a news provider and source attribution
+- [ ] Add news deduplication and sentiment with confidence/uncertainty
+- [ ] Add crypto, stock, FX and gold-specific fundamental data where providers grant display rights
+- [ ] Add device notifications with user-controlled alert settings
 
 ## Phase 4 — Forecast research
-- Define horizons from 1 minute to 1 week and define targets precisely.
-- Build leakage-safe features and walk-forward backtests.
-- Calibrate probabilities and report Brier score, precision/recall, coverage and error bands.
-- Show expected upside/downside as calibrated ranges, never guaranteed values.
-- Keep forecasts hidden when data quality or confidence is insufficient.
+- [ ] Define horizons from 10 minutes to yearly and define targets precisely
+- [ ] Build leakage-safe features and chronological walk-forward backtests
+- [ ] Calibrate probabilities and report Brier score, log loss, precision/recall, coverage and error bands
+- [ ] Show expected upside/downside as calibrated ranges, never guaranteed values
+- [ ] Keep forecasts hidden when data quality, sample size or calibration is insufficient
 
 ## Phase 5 — Paper trading and controlled execution
-- Add a paper-trading ledger and realistic fees/slippage assumptions.
-- Evaluate signal performance across different market regimes.
-- Consider exchange execution only after security review, explicit opt-in, per-trade limits, a kill switch and restricted API-key permissions.
-- Never store exchange secrets in the mobile or desktop client.
+- [ ] Add a paper-trading ledger and realistic fees/slippage assumptions
+- [ ] Evaluate signal performance across different market regimes
+- [ ] Consider exchange execution only after security review, explicit opt-in, per-trade limits, a kill switch and restricted API-key permissions
+- [ ] Never store exchange secrets in the mobile or desktop client
 
 ## Not in the current release
 - No live trading.
 - No validated AI price forecasts.
-- No global stock-market coverage yet.
+- No licensed stock/FX/gold provider configured.
 - No news provider or push-notification integration yet.
+- Basic public crypto market data and local technical indicators must remain usable without an Ubuntu server.
