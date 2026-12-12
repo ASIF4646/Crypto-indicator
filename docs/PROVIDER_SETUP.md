@@ -29,7 +29,7 @@ The functions validate the signed-in Supabase user and read provider keys only f
 
 ## 2. Build the clients
 
-Use the project URL and publishable/anon key at build time:
+Use the project URL and publishable/anon key at build time. For GitHub Actions builds, add repository Actions secrets named `SUPABASE_URL` and `SUPABASE_ANON_KEY`; the workflow passes them as Dart defines. If those secrets are empty, the app still builds, but Twelve Data markets, fundamentals and news remain unavailable. CoinPaprika global crypto search remains available without them.
 
 ```bash
 cd frontend
@@ -44,14 +44,24 @@ flutter build apk --release \
   --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
 ```
 
-These two values are public client configuration. RLS, authenticated Edge Functions, and server-side provider secrets enforce access control.
+These two values are public client configuration. RLS, authenticated Edge Functions, and server-side provider secrets enforce access control. Sign in through **More features → Account & sync** before using Twelve Data markets. Keep `TWELVE_DATA_API_KEY` and `MARKETNEWS_API_KEY` only in Supabase Edge Function secrets, never in GitHub Actions build arguments or the app binary.
 
 ## 3. Data-provider plan and licensing
 
+### CoinPaprika (global crypto search)
+
+- Global crypto search and aggregated USD tickers work without an API key or Supabase account.
+- The free personal-use tier is limited to 2,000 assets, 20,000 requests/month per IP and 10 requests/second; price refreshes can be up to 10 minutes.
+- The app shows a “Powered by CoinPaprika” attribution. The free tier is not licensed for public/commercial redistribution. If the app is shared with customers or the public, obtain an appropriate redistribution licence before enabling this feed.
+- Free-tier OHLCV history and asset availability are plan-limited. The Binance dashboard remains the source for low-latency intraday USDT spot charts and forecasts.
+- The free tier is not the entire universe of crypto tokens. Full asset coverage requires an eligible paid plan or a separately licensed provider.
+
 ### Twelve Data
 
-- Basic is free with 800 API credits per day and includes real-time US equities, forex and crypto.
-- Global equities coverage and fundamentals depend on the paid tier and the exchange. Grow starts at $29/month for 20+ global markets and some fundamentals; Pro starts at $99/month for 70+ markets and broader datasets. Check the live plan matrix before subscribing.
+- Basic is free with 800 API credits per day and includes real-time US equities, forex and crypto, with trial symbols for international exchanges.
+- Global equities coverage and fundamentals depend on the paid tier and the exchange. Grow starts at $29/month for a subset of international markets; Pro starts at $99/month for most international markets; Ultra/Enterprise tiers add broader exchange access. Check the live plan matrix before subscribing.
+- Twelve Data supports multiple asset classes including stocks, forex, crypto, ETFs/funds, indices and commodities, but plan entitlements differ by asset class and exchange.
+- Bangladesh's Dhaka Stock Exchange is not shown in Twelve Data's current public exchange catalogue. A separate licensed source is required for DSE symbols and quotes.
 - No plan should be described as covering every exchange in every country.
 - Individual plans are licensed for personal/internal use. If market data is displayed to other app users, customers or the public, a business/commercial data license is required.
 
