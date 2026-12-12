@@ -166,6 +166,10 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
               final row = Map<String, dynamic>.from(item);
               row['name'] ??= row['instrument_name'];
               row['instrument_type'] ??= row['type'];
+              final access = row['access'];
+              if (access is Map && access['plan'] != null) {
+                row['plan_access'] = access['plan'].toString();
+              }
               row['provider'] = 'Twelve Data';
               return row;
             })
@@ -589,6 +593,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
                   item['country'],
                   item['currency'],
                   item['instrument_type'],
+                  if (item['plan_access'] != null) 'Plan: ' + item['plan_access'].toString(),
                 ].where((value) => value != null && value.toString().isNotEmpty).join(' · ')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _loadingInstrument ? null : () => _selectInstrument(item),
