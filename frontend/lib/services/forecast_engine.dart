@@ -157,8 +157,8 @@ class OnDeviceForecastEngine {
   static const int _featureCount = 18;
   static const int _minimumTrainSamples = 100;
   static const int _minimumValidationSamples = 30;
-  static const int _maximumTrainingRows = 3000;
-  static const int _maximumCalibrationRows = 2000;
+  static const int _maximumTrainingRows = 1200;
+  static const int _maximumCalibrationRows = 1200;
   static const int _minimumIndependentTestBlocks = 10;
   static const double _minimumBrierImprovementPct = 5.0;
 
@@ -167,6 +167,7 @@ class OnDeviceForecastEngine {
     required ForecastHorizon horizon,
   }) {
     final now = DateTime.now().toUtc();
+    final rsiValues = _rsiSeries(candles, 14);
     final firstIndex = _warmupBars;
     final lastExclusive = candles.length - horizon.forwardBars;
     final available = lastExclusive - firstIndex;
@@ -182,7 +183,7 @@ class OnDeviceForecastEngine {
     for (var index = firstIndex;
         index < trainBoundary - horizon.forwardBars;
         index++) {
-      final example = _makeExample(candles, index, horizon.forwardBars);
+      final example = _makeExample(candles, index, horizon.forwardBars, rsiValues);
       if (example != null) train.add(example);
     }
     for (var index = trainBoundary;
@@ -289,7 +290,7 @@ class OnDeviceForecastEngine {
     final lowerConfidenceBound =
         meanPairedImprovement - (1.96 * pairedStandardError);
 
-    final currentFeatures = _featuresAt(candles, candles.length - 1);
+    final currentFeatures = _featuresAt(candles, candles.length - 1, rsiValues);
     if (currentFeatures == null) {
       return _insufficient(
         horizon,
@@ -392,8 +393,9 @@ class OnDeviceForecastEngine {
     List<ForecastCandle> candles,
     int index,
     int horizon,
+    List<double?> rsiValues,
   ) {
-    final features = _featuresAt(candles, index);
+    final features = _featuresAt(candles, index, rsiValues);
     if (features == null) return null;
     final current = candles[index].close;
     final future = candles[index + horizon].close;
@@ -403,7 +405,11 @@ class OnDeviceForecastEngine {
     return _Example(features, future > current ? 1.0 : 0.0, move);
   }
 
-  List<double>? _featuresAt(List<ForecastCandle> candles, int index) {
+  List<double>? _featuresAt(
+    List<ForecastCandle> candles,
+    int index,
+    List<double?> rsiValues,
+  ) {
     if (index < _warmupBars || index >= candles.length) return null;
     final candle = candles[index];
     final close = candle.close;
@@ -419,7 +425,7 @@ class OnDeviceForecastEngine {
     final ema200 = _emaAt(candles, index, 200);
     final ema12 = _emaAt(candles, index, 12);
     final ema26 = _emaAt(candles, index, 26);
-    final rsi = _rsiAt(candles, index, 14);
+    final rsi = rsiValues[index];
     final volumeStart = index - 20;
     final averageVolume = candles
             .getRange(volumeStart, index)
@@ -485,9 +491,12 @@ class OnDeviceForecastEngine {
     return value;
   }
 
-  /// Wilder-smoothed RSI, matching the conventional RSI(14) calculation.
-  double? _rsiAt(List<ForecastCandle> candles, int index, int period) {
-    if (index < period) return null;
+  /// Compute Wilder RSI once per candle series. Reusing the array for all
+  /// train/validation/test examples avoids recalculating it from the first bar
+  /// for every sample.
+  List<double?> _rsiSeries(List<ForecastCandle> candles, int period) {
+    final output = List<double?>.filled(candles.length, null);
+    if (candles.length <= period) return output;
     var averageGain = 0.0;
     var averageLoss = 0.0;
     for (var i = 1; i <= period; i++) {
@@ -497,16 +506,23 @@ class OnDeviceForecastEngine {
     }
     averageGain /= period;
     averageLoss /= period;
-    for (var i = period + 1; i <= index; i++) {
+    double rsiValue() {
+      if (averageLoss == 0) return averageGain == 0 ? 50.0 : 100.0;
+      final relativeStrength = averageGain / averageLoss;
+      return 100.0 - (100.0 / (1.0 + relativeStrength));
+    }
+    output[period] = rsiValue();
+    for (var i = period + 1; i < candles.length; i++) {
       final change = candles[i].close - candles[i - 1].close;
       averageGain =
-          (averageGain * (period - 1) + math.max(change, 0.0).toDouble()) / period;
+          (averageGain * (period - 1) + math.max(change, 0.0).toDouble()) /
+              period;
       averageLoss =
-          (averageLoss * (period - 1) + math.max(-change, 0.0).toDouble()) / period;
+          (averageLoss * (period - 1) + math.max(-change, 0.0).toDouble()) /
+              period;
+      output[i] = rsiValue();
     }
-    if (averageLoss == 0) return averageGain == 0 ? 50.0 : 100.0;
-    final relativeStrength = averageGain / averageLoss;
-    return 100.0 - (100.0 / (1.0 + relativeStrength));
+    return output;
   }
 
   double _volatilityAt(
@@ -656,7 +672,7 @@ class _LogisticModel {
     final weights = List<double>.filled(_featureCount + 1, 0.0);
     const learningRate = 0.035;
     const regularization = 0.004;
-    for (var epoch = 0; epoch < 180; epoch++) {
+    for (var epoch = 0; epoch < 100; epoch++) {
       final gradients = List<double>.filled(weights.length, 0.0);
       for (final example in examples) {
         final error =
@@ -686,7 +702,7 @@ class _LinearModel {
     final weights = List<double>.filled(_featureCount + 1, 0.0);
     const learningRate = 0.002;
     const regularization = 0.025;
-    for (var epoch = 0; epoch < 250; epoch++) {
+    for (var epoch = 0; epoch < 100; epoch++) {
       final gradients = List<double>.filled(weights.length, 0.0);
       for (final example in examples) {
         final prediction = _dot(weights, example.features);
@@ -718,7 +734,7 @@ class _PlattCalibrator {
     var slope = 1.0;
     var intercept = 0.0;
     const learningRate = 0.025;
-    for (var epoch = 0; epoch < 180; epoch++) {
+    for (var epoch = 0; epoch < 120; epoch++) {
       var slopeGradient = 0.0;
       var interceptGradient = 0.0;
       for (var i = 0; i < logits.length; i++) {
