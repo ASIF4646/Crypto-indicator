@@ -5,6 +5,7 @@ Installable market-intelligence application for Windows 10/11 and Android. Flutt
 ## Current development milestone
 
 - BTCUSDT and ETHUSDT public market overview from Binance.
+- Binance USDT-pair symbol search API and expanded native chart intervals.
 - OHLCV candlesticks for Binance-supported intervals.
 - Technical analysis: EMA/SMA, RSI, MACD, Bollinger Bands, ATR, ADX, stochastic, VWAP, OBV, relative volume, candidate candlestick patterns and support/resistance.
 - Multi-timeframe technical-analysis API for 15m, 1h, 4h and 1d.
@@ -68,6 +69,7 @@ GitHub Actions produces a Windows Setup EXE, a portable Windows ZIP and an Andro
 
 - GET /api/v1/health
 - GET /api/v1/market/overview
+- GET /api/v1/market/symbols?query=BTC&limit=30
 - GET /api/v1/market/klines?symbol=BTCUSDT&interval=1m&limit=100
 - GET /api/v1/analysis/technical?symbol=BTCUSDT&interval=1h
 - GET /api/v1/analysis/multi-timeframe?symbol=BTCUSDT
