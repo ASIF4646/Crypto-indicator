@@ -15,42 +15,32 @@ Installable market-intelligence app for Windows 10/11 and Android.
 
 ## Market dashboard
 
-- Searchable Binance USDT spot-pair catalogue for the intraday crypto dashboard.
+- Searchable Binance USDT spot-pair catalogue for the crypto dashboard.
 - BTC and ETH are the initial defaults; selecting another listed Binance USDT pair refreshes its ticker, candles, indicators and research forecast.
-- Candlestick history for 1m, 5m, 15m, 1h, 4h and 1d chart views.
-
-## Global markets explorer
-
-The Global Markets page provides one search field with market-category filters for:
-
-- Globally aggregated cryptocurrencies (CoinPaprika).
-- Bangladesh DSE-listed shares (DSE Intelligence third-party read-only API, with source attribution).
-- International equities/stocks, forex pairs, ETFs, indices, commodities, bonds and mutual funds (Twelve Data).
-- Stock quotes, candlesticks and expandable company fundamentals where the selected provider plan supports them.
-
-Coverage is provider- and subscription-dependent; this is not a promise that every listed asset, exchange or market is available. The CoinPaprika free personal-use tier covers up to 2,000 assets, 20,000 requests/month per IP and price refreshes of up to 10 minutes. It requires a visible “Powered by CoinPaprika” credit and is not licensed for public/commercial redistribution. Broader crypto coverage requires an appropriate paid data plan and licence.
-
-Twelve Data requires a server-side API key in Supabase. Its free Basic plan is primarily real-time US equities/forex/crypto with trial international symbols; broader international exchange coverage requires an eligible paid plan. Bangladesh's Dhaka Stock Exchange is not listed in Twelve Data's current public exchange catalogue. The DSE category therefore uses a separate third-party DSE Intelligence data API; it is not an official DSE feed and must be verified against official DSE data.
-- EMA 20/50, RSI 14, MACD and volume ratio.
-- Market refresh every 60 seconds.
+- Chart candle intervals: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w and 1M.
+- Selectable history ranges: 1, 2, 4, 6 or 7 days; 1, 3 or 6 months; and 1 year. Incompatible interval/range combinations are disabled so the chart does not silently display a shorter range.
+- Candlesticks include a volume histogram. The market overview shows 24-hour quote turnover.
+- Technical analysis includes RSI 14, EMA 20/50/200, MACD histogram, volume ratio, ATR 14, Bollinger position, range VWAP, and recent 50-candle support/resistance.
+- Market refresh every 60 seconds. Forecasts are recalculated at most every five minutes and use cached history with incremental candle refreshes.
 - Responsive dark interface for Windows and Android.
 
 ## On-device forecast research
 
-The app includes a lightweight statistical machine-learning research engine for these horizons:
+The app calculates estimates across 18 horizons:
 
-- 10 minutes, 15 minutes and 20 minutes using 1-minute candles.
-- 1 hour and 2 hours using 5-minute candles.
-- 1 day and 3 days using 1-hour candles.
+- 10, 15 and 20 minutes from 1-minute candles.
+- 1, 2, 4, 6 and 12 hours plus 1, 2, 3, 4, 6 and 7 days from hourly candles.
+- 1, 3 and 6 months plus 1 year from daily candles.
 
-It uses chronological training, calibration and held-out test partitions with a forward-label purge at split boundaries. A direction probability is marked as a candidate only when its held-out Brier score beats a constant-probability baseline. Otherwise the app explicitly displays **No reliable signal** or **Insufficient history**.
+Historical Binance candles are paginated in batches of up to 1,000 so longer horizons can use deeper history. The model uses OHLCV structure, returns, Wilder RSI, EMA relationships, volume ratio, volatility, MACD, ATR, Bollinger position and VWAP deviation.
 
-Expected move and historical average up/down moves are estimates from the training sample, not promises. This model is a research prototype, not a proven trading edge. It must be evaluated across longer market regimes and paper-trading periods before being treated as decision support. Never assume a forecast is correct.
+Training, calibration and held-out test partitions remain chronological with forward-label purging. A horizon is marked a validated research candidate only when it has at least 10 non-overlapping test windows, at least 5% Brier improvement over the training-only baseline, and a positive 95% paired-loss confidence bound. When calibration or independent test history is insufficient, the app can still show a clearly labelled **unvalidated estimate**; it must never be presented as a validated signal. If training history itself is insufficient, it shows that limitation.
+
+Expected move and historical average up/down moves are estimates, not promises. The model is a research prototype, not a proven trading edge. It must be evaluated across longer market regimes and paper-trading periods before being treated as decision support. Never assume a forecast is correct.
 
 ## Global equities, fundamentals and news
 
-The app includes a global stock search page, provider-backed quote/candlestick views, and expandable fundamentals sections. It also includes stock/crypto/forex/macro news feeds and opt-in Windows/Android local notifications. These require a Supabase project, deployed Edge Functions, and provider secrets; no provider key is embedded in the app.
-
+The app includes a global stock search page, provider-backed quote/candlestick views, and expandable fundamentals sections. The crypto dashboard also includes a crypto headline feed and a transparent keyword-based positive/negative headline summary. This headline score is not full-article AI sentiment and is not fed into historical model training because there is no aligned historical news dataset for backtesting. Stock/crypto/forex/macro news feeds and opt-in Windows/Android local notifications require a Supabase project, deployed Edge Functions, and provider secrets; no provider key is embedded in the app.
 See docs/PROVIDER_SETUP.md for setup, provider limits and licensing. Twelve Data Basic is free but limited to 800 API credits/day and real-time US equities/forex/crypto; global equities and fundamentals require an eligible paid plan. The app does not promise every exchange in every country. News free access is rate-limited and delayed; notifications are generated while the app is running, not guaranteed push delivery after the app is closed.
 
 ## Private history and account sync
