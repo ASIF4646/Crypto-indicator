@@ -82,6 +82,9 @@ void main() {
     expect(result.downProbability!, inInclusiveRange(0.0, 1.0));
     expect(result.brierScore, isNotNull);
     expect(result.baselineBrierScore, isNotNull);
+    expect(result.modelVariant, anyOf('compact-9', 'extended-18'));
+    final restored = ForecastResult.fromJson(result.toJson());
+    expect(restored.modelVariant, result.modelVariant);
     expect(result.testSamples, greaterThanOrEqualTo(30));
     expect(result.independentTestBlocks, greaterThan(0));
   });
