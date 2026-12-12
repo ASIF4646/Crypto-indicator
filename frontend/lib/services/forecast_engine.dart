@@ -68,6 +68,7 @@ class ForecastResult {
     required this.expectedUpsidePct,
     required this.expectedDownsidePct,
     required this.testAccuracy,
+    this.baselineAccuracy,
     required this.brierScore,
     required this.baselineBrierScore,
     required this.reliabilityImprovementPct,
@@ -87,6 +88,7 @@ class ForecastResult {
   final double? expectedUpsidePct;
   final double? expectedDownsidePct;
   final double? testAccuracy;
+  final double? baselineAccuracy;
   final double? brierScore;
   final double? baselineBrierScore;
   final double? reliabilityImprovementPct;
@@ -109,6 +111,7 @@ class ForecastResult {
     'expected_upside_pct': expectedUpsidePct,
     'expected_downside_pct': expectedDownsidePct,
     'test_accuracy': testAccuracy,
+    'baseline_accuracy': baselineAccuracy,
     'brier_score': brierScore,
     'baseline_brier_score': baselineBrierScore,
     'reliability_improvement_pct': reliabilityImprovementPct,
@@ -135,6 +138,7 @@ class ForecastResult {
       expectedUpsidePct: (json['expected_upside_pct'] as num?)?.toDouble(),
       expectedDownsidePct: (json['expected_downside_pct'] as num?)?.toDouble(),
       testAccuracy: (json['test_accuracy'] as num?)?.toDouble(),
+      baselineAccuracy: (json['baseline_accuracy'] as num?)?.toDouble(),
       brierScore: (json['brier_score'] as num?)?.toDouble(),
       baselineBrierScore: (json['baseline_brier_score'] as num?)?.toDouble(),
       reliabilityImprovementPct:
@@ -360,6 +364,12 @@ class OnDeviceForecastEngine {
     final accuracy = testLabels.isEmpty
         ? null
         : _accuracy(testLabels, testProbabilities);
+    final baselineAccuracy = testLabels.isEmpty
+        ? null
+        : _accuracy(
+            testLabels,
+            List<double>.filled(testLabels.length, trainingBaseRate),
+          );
     final improvement = modelBrier == null ||
             baselineBrier == null ||
             baselineBrier <= 0
@@ -441,6 +451,7 @@ class OnDeviceForecastEngine {
       expectedUpsidePct: _meanOrNull(positiveReturns),
       expectedDownsidePct: _meanOrNull(negativeReturns),
       testAccuracy: accuracy,
+      baselineAccuracy: baselineAccuracy,
       brierScore: modelBrier,
       baselineBrierScore: baselineBrier,
       reliabilityImprovementPct: improvement,
@@ -509,6 +520,7 @@ class OnDeviceForecastEngine {
         expectedUpsidePct: null,
         expectedDownsidePct: null,
         testAccuracy: null,
+        baselineAccuracy: null,
         brierScore: null,
         baselineBrierScore: null,
         reliabilityImprovementPct: null,
