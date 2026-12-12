@@ -61,6 +61,7 @@ class ForecastResult {
     required this.trainingSamples,
     required this.validationSamples,
     required this.testSamples,
+    required this.independentTestBlocks,
     required this.generatedAt,
   });
 
@@ -78,6 +79,7 @@ class ForecastResult {
   final int trainingSamples;
   final int validationSamples;
   final int testSamples;
+  final int independentTestBlocks;
   final DateTime generatedAt;
 
   bool get canDisplaySignal => status == ForecastStatus.validatedCandidate;
@@ -97,6 +99,7 @@ class ForecastResult {
     'training_samples': trainingSamples,
     'validation_samples': validationSamples,
     'test_samples': testSamples,
+    'independent_test_blocks': independentTestBlocks,
     'generated_at': generatedAt.toIso8601String(),
   };
 
@@ -121,6 +124,7 @@ class ForecastResult {
       trainingSamples: (json['training_samples'] as num).toInt(),
       validationSamples: (json['validation_samples'] as num).toInt(),
       testSamples: (json['test_samples'] as num).toInt(),
+      independentTestBlocks: (json['independent_test_blocks'] as num?)?.toInt() ?? 0,
       generatedAt: DateTime.parse(json['generated_at'] as String),
     );
   }
@@ -140,6 +144,8 @@ class OnDeviceForecastEngine {
   static const int _minimumTrainSamples = 100;
   static const int _minimumValidationSamples = 30;
   static const int _minimumTestSamples = 30;
+  static const int _minimumIndependentTestBlocks = 10;
+  static const double _minimumBrierImprovementPct = 5.0;
 
   ForecastResult forecast({
     required List<ForecastCandle> candles,
@@ -209,20 +215,56 @@ class OnDeviceForecastEngine {
       scaledValidation.map((item) => item.label).toList(),
     );
 
-    final testLabels = scaledTest.map((item) => item.label).toList();
-    final testProbabilities = scaledTest
+    // Evaluate only non-overlapping forward-return windows. Evaluating every
+    // candle would count highly overlapping labels as independent evidence and
+    // make the reported confidence look much stronger than it really is.
+    final independentTest = <_Example>[];
+    for (var index = 0; index < scaledTest.length; index += horizon.forwardBars) {
+      independentTest.add(scaledTest[index]);
+    }
+    final independentTestBlocks = independentTest.length;
+    final testLabels = independentTest.map((item) => item.label).toList();
+    final testProbabilities = independentTest
         .map((item) => calibrator.predict(classifier.logit(item.features)))
         .toList();
-    final baseRate = testLabels.reduce((a, b) => a + b) / testLabels.length;
+
+    // The constant baseline is estimated from training labels only. It must
+    // never use the held-out test labels to choose its probability.
+    final trainingBaseRate = scaledTrain
+        .map((item) => item.label)
+        .reduce((a, b) => a + b) / scaledTrain.length;
     final modelBrier = _brier(testLabels, testProbabilities);
     final baselineBrier = _brier(
       testLabels,
-      List<double>.filled(testLabels.length, baseRate),
+      List<double>.filled(testLabels.length, trainingBaseRate),
     );
     final accuracy = _accuracy(testLabels, testProbabilities);
     final improvement = baselineBrier <= 0
         ? 0.0
         : ((baselineBrier - modelBrier) / baselineBrier) * 100.0;
+
+    // Paired loss differences are calculated on the non-overlapping windows.
+    // A candidate needs a positive 95% lower confidence bound, at least 10
+    // independent windows, and at least 5% improvement over the train-only
+    // constant baseline.
+    final pairedImprovements = List<double>.generate(testLabels.length, (index) {
+      final label = testLabels[index];
+      final modelLoss = math.pow(testProbabilities[index] - label, 2).toDouble();
+      final baselineLoss = math.pow(trainingBaseRate - label, 2).toDouble();
+      return baselineLoss - modelLoss;
+    });
+    final meanPairedImprovement = pairedImprovements.isEmpty
+        ? 0.0
+        : pairedImprovements.reduce((a, b) => a + b) / pairedImprovements.length;
+    final pairedVariance = pairedImprovements.length < 2
+        ? 0.0
+        : pairedImprovements
+            .map((value) => math.pow(value - meanPairedImprovement, 2).toDouble())
+            .reduce((a, b) => a + b) / (pairedImprovements.length - 1);
+    final pairedStandardError = pairedImprovements.isEmpty
+        ? double.infinity
+        : math.sqrt(pairedVariance / pairedImprovements.length);
+    final lowerConfidenceBound = meanPairedImprovement - (1.96 * pairedStandardError);
 
     final currentFeatures = _featuresAt(candles, candles.length - 1);
     if (currentFeatures == null) {
@@ -249,7 +291,9 @@ class OnDeviceForecastEngine {
         .map((item) => item.returnPct.abs())
         .toList();
 
-    final isCandidate = modelBrier < baselineBrier && improvement > 0;
+    final isCandidate = independentTestBlocks >= _minimumIndependentTestBlocks &&
+        improvement >= _minimumBrierImprovementPct &&
+        lowerConfidenceBound > 0.0;
     return ForecastResult(
       horizon: horizon,
       status: isCandidate ? ForecastStatus.validatedCandidate : ForecastStatus.lowReliability,
@@ -265,6 +309,7 @@ class OnDeviceForecastEngine {
       trainingSamples: train.length,
       validationSamples: validation.length,
       testSamples: test.length,
+      independentTestBlocks: independentTestBlocks,
       generatedAt: now,
     );
   }
@@ -290,6 +335,7 @@ class OnDeviceForecastEngine {
     trainingSamples: training,
     validationSamples: validation,
     testSamples: testing,
+    independentTestBlocks: 0,
     generatedAt: now,
   );
 
