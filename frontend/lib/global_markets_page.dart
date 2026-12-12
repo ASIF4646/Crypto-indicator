@@ -744,7 +744,11 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     final price = quote['close'] ?? quote['price'];
     final change = quote['percent_change'] ?? quote['percent_change_24h'];
     final currency = _selected?['currency']?.toString() ?? 'USD';
-    final currencyPrefix = currency == 'USD' ? r'
+    final currencyPrefix = currency == 'USD'
+        ? r'$'
+        : currency == 'BDT'
+            ? '৳'
+            : currency + ' ';
     final positive = _number(change) >= 0;
     final extras = <String>[];
     if (quote['market_cap'] != null) {
@@ -768,115 +772,6 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
                       const Text('Latest price', style: TextStyle(color: Colors.white60)),
                       Text(
                         price == null ? '—' : currencyPrefix + price.toString(),
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  change == null ? '—' : (positive ? '+' : '') + change.toString() + '%',
-                  style: TextStyle(
-                    color: positive ? const Color(0xFF43D6A0) : const Color(0xFFFF7185),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-            if (extras.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(extras.join('   ·   '), style: const TextStyle(color: Colors.white60, fontSize: 11)),
-            ],
-            if (quote['last_updated'] != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Source: ' + (quote['source']?.toString() ?? 'Twelve Data') +
-                      ' · Updated ' + quote['last_updated'].toString(),
-                  style: const TextStyle(color: Colors.white38, fontSize: 10),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StockCandle {
-  const _StockCandle({
-    required this.date,
-    required this.open,
-    required this.high,
-    required this.low,
-    required this.close,
-  });
-
-  final String date;
-  final double open;
-  final double high;
-  final double low;
-  final double close;
-}
-
-class _StockCandlePainter extends CustomPainter {
-  const _StockCandlePainter(this.candles);
-  final List<_StockCandle> candles;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (candles.isEmpty || size.width <= 0 || size.height <= 0) return;
-    final minPrice = candles.map((item) => item.low).reduce((a, b) => a < b ? a : b);
-    final maxPrice = candles.map((item) => item.high).reduce((a, b) => a > b ? a : b);
-    final range = (maxPrice - minPrice).abs() < 1e-8 ? 1.0 : maxPrice - minPrice;
-    const padding = 8.0;
-    final chartHeight = size.height - padding * 2;
-    final slot = size.width / candles.length;
-    final bodyWidth = math.max(2.0, math.min(8.0, slot * 0.6)).toDouble();
-    double y(double price) => padding + ((maxPrice - price) / range) * chartHeight;
-    final wick = Paint()..strokeWidth = 1.1;
-    final body = Paint()..style = PaintingStyle.fill;
-    for (var i = 0; i < candles.length; i++) {
-      final item = candles[i];
-      final rising = item.close >= item.open;
-      final color = rising ? const Color(0xFF36C995) : const Color(0xFFFF7185);
-      wick.color = color;
-      body.color = color;
-      final x = slot * i + slot / 2;
-      canvas.drawLine(Offset(x, y(item.high)), Offset(x, y(item.low)), wick);
-      final top = math.min(y(item.open), y(item.close)).toDouble();
-      final height = math.max(1.5, (y(item.open) - y(item.close)).abs()).toDouble();
-      canvas.drawRect(Rect.fromLTWH(x - bodyWidth / 2, top, bodyWidth, height), body);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _StockCandlePainter oldDelegate) =>
-      oldDelegate.candles != candles;
-}
- : currency == 'BDT' ? '৳' : currency + ' ';
-    final positive = _number(change) >= 0;
-    final extras = <String>[];
-    if (quote['market_cap'] != null) {
-      extras.add('Market cap: $' + _number(quote['market_cap']).toStringAsFixed(0));
-    }
-    if (quote['volume_24h'] != null) {
-      extras.add('24h volume: $' + _number(quote['volume_24h']).toStringAsFixed(0));
-    }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Latest price', style: TextStyle(color: Colors.white60)),
-                      Text(
-                        price?.toString() ?? '—',
                         style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                       ),
                     ],
