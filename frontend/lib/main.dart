@@ -347,8 +347,25 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _refreshQueued = false;
   bool _forecastQueued = false;
   Map<String, dynamic>? _technical;
+  static const _chartIntervals = <String>[
+    '1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M',
+  ];
+  static const _chartRanges = <String, int>{
+    '1 day': 1,
+    '2 days': 2,
+    '4 days': 4,
+    '6 days': 6,
+    '7 days': 7,
+    '1 month': 30,
+    '3 months': 90,
+    '6 months': 180,
+    '1 year': 365,
+  };
+
   String _symbol = 'BTCUSDT';
   String _interval = '1m';
+  String _chartRange = '1 day';
+  String _forecastFilter = 'All horizons';
   String? _error;
   bool _loading = true;
   bool _refreshing = false;
@@ -357,6 +374,13 @@ class _DashboardPageState extends State<DashboardPage> {
   final Map<String, ForecastResult> _forecasts = {};
   bool _forecastLoading = false;
   String? _forecastError;
+  final Map<String, List<Candle>> _forecastCandleCache = {};
+  String? _forecastCacheSymbol;
+  DateTime? _lastForecastComputedAt;
+  List<Map<String, dynamic>> _newsArticles = [];
+  bool _newsLoading = false;
+  String? _newsError;
+  DateTime? _lastNewsFetchAt;
   late final HistoryVault _historyVault;
   late EncryptedHistoryStore _historyStore;
   SecretKey? _localHistoryKey;
@@ -370,6 +394,7 @@ class _DashboardPageState extends State<DashboardPage> {
     _historyVault = HistoryVault(supabase: widget.supabaseClient);
     unawaited(_reloadHistoryForCurrentAccount());
     _refresh();
+    unawaited(_refreshNews());
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _refresh());
   }
 
