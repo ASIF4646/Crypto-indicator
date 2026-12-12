@@ -176,7 +176,9 @@ class DseMarketData {
     }
     for (final key in keys) {
       final candidate = value[key];
-      if (candidate is Map) return _findMap(candidate, keys, depth + 1);
+      if (candidate is Map || candidate is List) {
+        return _findMap(candidate, keys, depth + 1);
+      }
     }
     return map;
   }
