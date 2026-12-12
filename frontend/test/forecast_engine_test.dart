@@ -115,6 +115,32 @@ void main() {
     expect(() => jsonEncode(result.toJson()), returnsNormally);
   });
 
+  test('young markets retain a clearly uncalibrated yearly scenario', () {
+    const engine = OnDeviceForecastEngine();
+    final random = Random(31);
+    var price = 80.0;
+    final candles = <ForecastCandle>[];
+    for (var index = 0; index < 1800; index++) {
+      final next = price * (1 + (random.nextDouble() - 0.49) * 0.025);
+      candles.add(ForecastCandle(
+        open: price,
+        high: max(price, next) * 1.003,
+        low: min(price, next) * 0.997,
+        close: next,
+        volume: 1500 + random.nextDouble() * 500,
+      ));
+      price = next;
+    }
+
+    final yearly = ForecastHorizon.all.firstWhere((item) => item.label == '1 year');
+    final result = engine.forecast(candles: candles, horizon: yearly);
+
+    expect(result.hasEstimate, isTrue);
+    expect(result.status, ForecastStatus.lowReliability);
+    expect(result.validationSamples, lessThan(30));
+    expect(result.independentTestBlocks, lessThan(10));
+  });
+
   test('weekly swing horizon can calculate an estimate from hourly candles', () {
     const engine = OnDeviceForecastEngine();
     final random = Random(7);
