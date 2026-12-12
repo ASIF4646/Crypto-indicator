@@ -8,8 +8,9 @@ import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.forecasting import RETURN_QUANTILES
 from app.indicators import analyse_candles
-from app.providers.binance import fetch_klines, fetch_overview, fetch_symbols
+from app.providers.binance import fetch_klines, fetch_overview, fetch_symbols, fetch_ticker
 
 app = FastAPI(
     title="MarketPilot AI API",
@@ -165,23 +166,47 @@ async def prediction_status(
     symbol: str = Query(default="BTCUSDT"),
     horizon: str = Query(default="1h"),
 ) -> dict:
+    normalized_symbol = symbol.strip().upper()
+    current_price = None
+    try:
+        ticker = await fetch_ticker(normalized_symbol)
+        current_price = ticker["last_price"]
+    except (httpx.HTTPError, ValueError, KeyError):
+        # A missing quote must not be replaced with a fabricated or stale value.
+        current_price = None
+
     return {
-        "symbol": symbol.upper(),
+        "symbol": normalized_symbol,
         "horizon": horizon,
         "status": "not_enabled_pending_validation",
+        "reference_price": current_price,
+        "reference_price_source": "Binance Spot" if current_price is not None else None,
+        "reference_price_timestamp": datetime.now(timezone.utc).isoformat() if current_price is not None else None,
         "up_probability": None,
         "down_probability": None,
         "sideways_probability": None,
+        "expected_return_pct": None,
+        "expected_price": None,
         "expected_upside_pct": None,
         "expected_downside_pct": None,
+        "return_quantiles_pct": {key: None for key in RETURN_QUANTILES},
+        "projected_prices": {key: None for key in RETURN_QUANTILES},
+        "threshold_probabilities": {
+            "up_1pct": None,
+            "up_2pct": None,
+            "up_5pct": None,
+            "down_1pct": None,
+            "down_2pct": None,
+            "down_5pct": None,
+        },
         "calibration_status": "not_calibrated",
         "backtest_status": "not_run",
         "message": (
-            "Forecasts remain disabled until historical training, leakage-safe "
-            "walk-forward backtesting and probability calibration are complete."
+            "The current spot reference price may be shown, but forecast percentages "
+            "and projected prices remain unavailable until historical training, "
+            "leakage-safe walk-forward testing and probability/quantile calibration pass."
         ),
     }
-
 
 @app.get("/api/v1/news")
 async def news_status() -> dict:
