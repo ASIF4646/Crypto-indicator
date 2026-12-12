@@ -189,11 +189,11 @@ class OnDeviceForecastEngine {
     for (var index = trainBoundary;
         index < validationBoundary - horizon.forwardBars;
         index++) {
-      final example = _makeExample(candles, index, horizon.forwardBars);
+      final example = _makeExample(candles, index, horizon.forwardBars, rsiValues);
       if (example != null) validation.add(example);
     }
     for (var index = validationBoundary; index < lastExclusive; index++) {
-      final example = _makeExample(candles, index, horizon.forwardBars);
+      final example = _makeExample(candles, index, horizon.forwardBars, rsiValues);
       if (example != null) test.add(example);
     }
 
