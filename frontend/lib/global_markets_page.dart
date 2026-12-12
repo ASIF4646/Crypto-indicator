@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'services/dse_market_data.dart';
 import 'services/global_crypto_asset.dart';
 
 class GlobalMarketsPage extends StatefulWidget {
@@ -18,6 +19,7 @@ class GlobalMarketsPage extends StatefulWidget {
 class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
   static const _marketTypes = <String, String>{
     'crypto': 'Crypto',
+    'dse': 'DSE Bangladesh',
     'stocks': 'Stocks',
     'forex': 'Forex',
     'etfs': 'ETFs',
@@ -29,6 +31,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
 
   final _searchController = TextEditingController();
   List<Map<String, dynamic>> _matches = [];
+  List<DseCompany> _dseCompanies = [];
   Map<String, dynamic>? _selected;
   Map<String, dynamic>? _quote;
   List<_StockCandle> _candles = [];
@@ -42,6 +45,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
   String? _loadingFundamental;
 
   bool get _isCrypto => _marketType == 'crypto';
+  bool get _isDse => _marketType == 'dse';
   bool get _canUseTwelveData =>
       widget.client != null && widget.client!.auth.currentUser != null;
 
@@ -92,7 +96,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
   Future<void> _search() async {
     final query = _searchController.text.trim();
     if (query.isEmpty || _searching) return;
-    if (!_isCrypto && !_canUseTwelveData) {
+    if (!_isCrypto && !_isDse && !_canUseTwelveData) {
       setState(() {
         _error = widget.client == null
             ? 'Global stocks and other financial instruments need Supabase build settings and a Twelve Data API key.'
@@ -127,6 +131,31 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
         final payload = jsonDecode(response.body) as Map<String, dynamic>;
         results = GlobalCryptoAsset.fromSearchResponse(payload)
             .map((asset) => asset.toInstrumentMap())
+            .toList();
+      } else if (_isDse) {
+        if (_dseCompanies.isEmpty) {
+          final uri = Uri.https('www.stockchartbd.com', '/api/v1.php', {
+            'endpoint': 'companies',
+          });
+          final response = await http.get(uri).timeout(const Duration(seconds: 20));
+          if (response.statusCode != 200) {
+            throw StateError('DSE company list returned HTTP ' + response.statusCode.toString() + '.');
+          }
+          _dseCompanies = DseMarketData.parseCompanies(jsonDecode(response.body));
+          if (_dseCompanies.isEmpty) {
+            throw StateError('The DSE data provider returned no listed companies.');
+          }
+        }
+        final normalizedQuery = query.toLowerCase();
+        results = _dseCompanies
+            .where((company) => [
+                  company.symbol,
+                  company.name,
+                  company.sector ?? '',
+                  company.category ?? '',
+                ].join(' ').toLowerCase().contains(normalizedQuery))
+            .take(50)
+            .map((company) => company.toInstrumentMap())
             .toList();
       } else {
         final data = await _invoke({'action': 'search', 'query': query});
@@ -206,6 +235,8 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     });
     if (_isCrypto) {
       await _loadCryptoInstrument(instrument);
+    } else if (_isDse) {
+      await _loadDseInstrument(instrument);
     } else {
       await _loadInstrument();
     }
@@ -289,6 +320,74 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
       }
     } finally {
       if (mounted && _selected?['id'] == id) {
+        setState(() => _loadingInstrument = false);
+      }
+    }
+  }
+
+  Future<void> _loadDseInstrument(Map<String, dynamic> instrument) async {
+    final symbol = instrument['symbol']?.toString();
+    if (symbol == null || symbol.isEmpty) {
+      if (mounted) setState(() => _loadingInstrument = false);
+      return;
+    }
+    setState(() {
+      _loadingInstrument = true;
+      _error = null;
+      _chartMessage = null;
+    });
+    try {
+      final quoteUri = Uri.https('www.stockchartbd.com', '/api/v1.php', {
+        'endpoint': 'quote',
+        'symbol': symbol,
+      });
+      final quoteResponse = await http.get(quoteUri).timeout(const Duration(seconds: 20));
+      if (quoteResponse.statusCode != 200) {
+        throw StateError('DSE quote returned HTTP ' + quoteResponse.statusCode.toString() + '.');
+      }
+      final quote = DseMarketData.parseQuote(jsonDecode(quoteResponse.body));
+
+      List<_StockCandle> candles = [];
+      String? chartMessage;
+      try {
+        final historyUri = Uri.https('www.stockchartbd.com', '/api/v1.php', {
+          'endpoint': 'history',
+          'symbol': symbol,
+          'limit': '100',
+        });
+        final historyResponse = await http.get(historyUri).timeout(const Duration(seconds: 20));
+        if (historyResponse.statusCode == 200) {
+          candles = DseMarketData.parseHistory(jsonDecode(historyResponse.body))
+              .map((row) => _StockCandle(
+                    date: row['date']?.toString() ?? '',
+                    open: _number(row['open']),
+                    high: _number(row['high']),
+                    low: _number(row['low']),
+                    close: _number(row['close']),
+                  ))
+              .where((item) => item.close > 0)
+              .toList()
+            ..sort((a, b) => a.date.compareTo(b.date));
+        } else {
+          chartMessage = 'DSE daily history returned HTTP ' + historyResponse.statusCode.toString() + '.';
+        }
+      } catch (_) {
+        chartMessage = 'DSE quote is available, but historical candles could not be loaded.';
+      }
+
+      if (!mounted || _selected?['symbol'] != symbol) return;
+      setState(() {
+        _quote = quote;
+        _candles = candles;
+        _chartMessage = chartMessage ??
+            (candles.isEmpty ? 'No daily history is available for this DSE instrument.' : null);
+      });
+    } catch (error) {
+      if (mounted && _selected?['symbol'] == symbol) {
+        setState(() => _error = error.toString());
+      }
+    } finally {
+      if (mounted && _selected?['symbol'] == symbol) {
         setState(() => _loadingInstrument = false);
       }
     }
@@ -383,7 +482,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final intervals = _isCrypto
+    final intervals = (_isCrypto || _isDse)
         ? const <String>['1day']
         : const <String>['1min', '5min', '15min', '1h', '1day'];
     return Scaffold(
@@ -526,7 +625,7 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
                   onChanged: _loadingInstrument ? null : (value) {
                     if (value == null) return;
                     setState(() => _interval = value);
-                    if (!_isCrypto) _loadInstrument();
+                    if (!_isCrypto && !_isDse) _loadInstrument();
                   },
                 ),
               ],
@@ -607,6 +706,12 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
     if (_isCrypto) {
       return const Text(
         'Crypto prices are globally aggregated by CoinPaprika, not copied from one exchange. The free personal-use tier is limited to 2,000 assets and 20,000 requests/month, with prices refreshed up to 10 minutes. Powered by CoinPaprika.',
+        style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
+      );
+    }
+    if (_isDse) {
+      return const Text(
+        'Bangladesh DSE shares and daily history via DSE Intelligence (third-party republished data). 120 requests/hour per IP. Source credit: DSE Intelligence and dsebd.org. Verify prices and disclosures against the official DSE before making decisions.',
         style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
       );
     }
