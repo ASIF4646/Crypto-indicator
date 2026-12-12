@@ -129,5 +129,5 @@ jobs:
           name: MarketPilot-Windows-Installer-and-Portable
           path: |
             frontend/MarketPilot-Windows.zip
-            frontend/dist/MarketPilot-AI-Setup.exe
+            frontend/dist/MarketPilot-AI-Setup-0.3.0.exe
           if-no-files-found: error
