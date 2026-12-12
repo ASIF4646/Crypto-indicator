@@ -39,6 +39,8 @@ Training, calibration and held-out test partitions remain chronological with for
 
 Expected move and historical average up/down moves are estimates, not promises. The model is a research prototype, not a proven trading edge. It must be evaluated across longer market regimes and paper-trading periods before being treated as decision support. Never assume a forecast is correct.
 
+See [the complete MarketPilot market-analysis and forecast research report](docs/MARKETPILOT_AI_MARKET_ANALYSIS_AND_FORECAST_REPORT.md) for the current model's exact probability calculation, feature list, known limitations, live-market research snapshot, and the planned technical, candlestick, derivatives, on-chain, macro, news and fundamental-analysis roadmap.
+
 ## Global equities, fundamentals and news
 
 The app includes a global stock search page, provider-backed quote/candlestick views, and expandable fundamentals sections. The crypto dashboard also includes a crypto headline feed and a transparent keyword-based positive/negative headline summary. This headline score is not full-article AI sentiment and is not fed into historical model training because there is no aligned historical news dataset for backtesting. Stock/crypto/forex/macro news feeds and opt-in Windows/Android local notifications require a Supabase project, deployed Edge Functions, and provider secrets; no provider key is embedded in the app.
