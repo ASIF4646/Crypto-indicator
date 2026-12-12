@@ -69,7 +69,7 @@ void main() {
     final random = Random(42);
     var price = 100.0;
     final candles = <ForecastCandle>[];
-    for (var index = 0; index < 1200; index++) {
+    for (var index = 0; index < 1600; index++) {
       final drift = index % 90 < 45 ? 0.0008 : -0.0005;
       final noise = (random.nextDouble() - 0.5) * 0.006;
       final next = price * (1 + drift + noise);
