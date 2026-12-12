@@ -14,7 +14,7 @@ class CryptoAsset {
 
   String get displayLabel => '$name · $baseAsset/$quoteAsset';
 
-  String get searchText => '$symbol $baseAsset $quoteAsset $name'.toLowerCase();
+  String get searchText => '$symbol $baseAsset $quoteAsset $name $displayLabel'.toLowerCase();
 
   bool matches(String query) {
     final normalized = query.trim().toLowerCase();
