@@ -79,13 +79,14 @@ class MarketTicker {
 }
 
 class Candle {
-  const Candle(this.open, this.high, this.low, this.close, this.volume);
+  const Candle(this.open, this.high, this.low, this.close, this.volume, {this.openTime = 0});
 
   final double open;
   final double high;
   final double low;
   final double close;
   final double volume;
+  final int openTime;
 
   factory Candle.fromBackend(Map<String, dynamic> json) => Candle(
         (json['open'] as num).toDouble(),
@@ -93,6 +94,7 @@ class Candle {
         (json['low'] as num).toDouble(),
         (json['close'] as num).toDouble(),
         (json['volume'] as num).toDouble(),
+        openTime: (json['open_time'] as num?)?.toInt() ?? 0,
       );
 
   factory Candle.fromBinanceRow(List<dynamic> row) => Candle(
@@ -101,7 +103,33 @@ class Candle {
         double.parse(row[3].toString()),
         double.parse(row[4].toString()),
         double.parse(row[5].toString()),
+        openTime: int.parse(row[0].toString()),
       );
+}
+
+List<Candle> _aggregateCandles(List<Candle> source, int minutes, int limit) {
+  final bucketMs = minutes * 60 * 1000;
+  final grouped = <int, List<Candle>>{};
+  for (final candle in source) {
+    final bucket = (candle.openTime ~/ bucketMs) * bucketMs;
+    grouped.putIfAbsent(bucket, () => []).add(candle);
+  }
+  final keys = grouped.keys.toList()..sort();
+  final result = <Candle>[];
+  for (var i = 0; i < keys.length; i++) {
+    final bucket = keys[i];
+    final group = grouped[bucket]!;
+    if (group.length < minutes && i != keys.length - 1) continue;
+    result.add(Candle(
+      group.first.open,
+      group.map((item) => item.high).reduce((a, b) => a > b ? a : b),
+      group.map((item) => item.low).reduce((a, b) => a < b ? a : b),
+      group.last.close,
+      group.map((item) => item.volume).reduce((a, b) => a + b),
+      openTime: bucket,
+    ));
+  }
+  return result.length > limit ? result.sublist(result.length - limit) : result;
 }
 
 double? _ema(List<double> values, int period) {
@@ -430,15 +458,20 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<List<Candle>> _fetchDirectCandlesFor(
       String symbol, String interval, int limit) async {
+    final isCustomMinute = interval == '10m' || interval == '20m';
+    final minutes = isCustomMinute ? int.parse(interval.substring(0, interval.length - 1)) : 1;
+    final sourceInterval = isCustomMinute ? '1m' : interval;
+    final sourceLimit = isCustomMinute ? math.min(1000, limit * minutes).toInt() : limit;
     final uri = Uri.parse(
-      _binanceBase + '/klines?symbol=' + symbol + '&interval=' + interval + '&limit=' + limit.toString(),
+      _binanceBase + '/klines?symbol=' + symbol + '&interval=' + sourceInterval + '&limit=' + sourceLimit.toString(),
     );
-    final response = await http.get(uri).timeout(const Duration(seconds: 15));
+    final response = await http.get(uri).timeout(const Duration(seconds: 20));
     if (response.statusCode != 200) {
       throw Exception('Binance candles returned HTTP ' + response.statusCode.toString());
     }
     final rows = jsonDecode(response.body) as List<dynamic>;
-    return rows.map((row) => Candle.fromBinanceRow(row as List<dynamic>)).toList();
+    final candles = rows.map((row) => Candle.fromBinanceRow(row as List<dynamic>)).toList();
+    return isCustomMinute ? _aggregateCandles(candles, minutes, limit) : candles;
   }
 
   Future<void> _refresh() async {
