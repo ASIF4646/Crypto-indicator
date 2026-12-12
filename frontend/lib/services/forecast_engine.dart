@@ -161,7 +161,7 @@ class ForecastResult {
 class OnDeviceForecastEngine {
   const OnDeviceForecastEngine();
 
-  static const int _warmupBars = 210;
+  static const int _warmupBars = 1000;
   static const int _featureCount = 18;
   static const int _minimumTrainSamples = 100;
   static const int _minimumValidationSamples = 30;
