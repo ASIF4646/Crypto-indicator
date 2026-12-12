@@ -24,7 +24,10 @@ function validSearchQuery(value: unknown): value is string {
   return typeof value === "string" &&
     value.trim().length > 0 &&
     value.length <= 100 &&
-    !/[\\u0000-\\u001F\\u007F]/.test(value);
+    !Array.from(value).some((character) => {
+      const code = character.charCodeAt(0);
+      return code < 32 || code === 127;
+    });
 }
 
 Deno.serve(async (request) => {
