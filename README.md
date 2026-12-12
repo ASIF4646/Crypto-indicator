@@ -9,6 +9,7 @@ Installable market-intelligence application for Windows 10/11 and Android. Flutt
 - OHLCV candlesticks for Binance-native intervals plus aggregated 10m and 20m candles.
 - Technical analysis: EMA/SMA, RSI, MACD, Bollinger Bands, ATR, ADX, stochastic, VWAP, OBV, relative volume, candidate candlestick patterns and support/resistance.
 - Multi-timeframe technical-analysis API for 15m, 1h, 4h and 1d.
+- Research-backed forecasting specification and a tested return-quantile-to-price projection utility. Forecasts remain disabled pending model validation.
 - Client refreshes the dashboard every 60 seconds.
 - Responsive dark interface for desktop and mobile.
 - GitHub Actions workflows for Windows and Android build artifacts.
@@ -73,7 +74,7 @@ GitHub Actions produces a Windows Setup EXE, a portable Windows ZIP and an Andro
 - GET /api/v1/market/klines?symbol=BTCUSDT&interval=1m&limit=100
 - GET /api/v1/analysis/technical?symbol=BTCUSDT&interval=1h
 - GET /api/v1/analysis/multi-timeframe?symbol=BTCUSDT
-- GET /api/v1/analysis/prediction?symbol=BTCUSDT&horizon=1h
+- GET /api/v1/analysis/prediction?symbol=BTCUSDT&horizon=1h (current spot reference where available; forecast fields remain null until validated)
 - GET /api/v1/news
 
 Prediction and news endpoints currently return explicit not-configured statuses.
