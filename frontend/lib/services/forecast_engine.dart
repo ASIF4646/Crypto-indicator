@@ -279,7 +279,7 @@ class OnDeviceForecastEngine {
     final pairedVariance = pairedImprovements.length < 2
         ? 0.0
         : pairedImprovements
-                .map((value =>
+                .map((value) =>
                     math.pow(value - meanPairedImprovement, 2).toDouble()))
                 .reduce((a, b) => a + b) /
             (pairedImprovements.length - 1);
