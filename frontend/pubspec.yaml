@@ -1,7 +1,7 @@
 name: marketpilot_ai
 description: MarketPilot AI market intelligence client for Windows and Android.
 publish_to: "none"
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -10,6 +10,11 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.2
+  cryptography: ^2.7.0
+  flutter_secure_storage: ^9.2.4
+  path_provider: ^2.1.5
+  supabase_flutter: 2.8.3
+  flutter_local_notifications: ^19.5.0
 
 dev_dependencies:
   flutter_test:

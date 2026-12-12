@@ -14,6 +14,9 @@ jobs:
   android:
     name: Android APK
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -22,6 +25,27 @@ jobs:
       - name: Generate Android platform files
         working-directory: frontend
         run: flutter create --platforms=android .
+      - name: Enable Android core library desugaring for notifications
+        working-directory: frontend
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/build.gradle.kts")
+          content = path.read_text()
+          if "isCoreLibraryDesugaringEnabled" not in content:
+              content = content.replace(
+                  "compileOptions {",
+                  "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
+                  1,
+              )
+          dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          if dependency not in content:
+              if "dependencies {" in content:
+                  content = content.replace("dependencies {", "dependencies {\n    " + dependency, 1)
+              else:
+                  content += "\n\ndependencies {\n    " + dependency + "\n}\n"
+          path.write_text(content)
+          PY
       - name: Add Android internet permission for release builds
         working-directory: frontend
         run: python -c "from pathlib import Path; p=Path('android/app/src/main/AndroidManifest.xml'); s=p.read_text(); marker='<application'; permission='<uses-permission android:name=\"android.permission.INTERNET\" />\n    '; p.write_text(s.replace(marker, permission + marker, 1) if 'android.permission.INTERNET' not in s else s)"
@@ -36,7 +60,7 @@ jobs:
         run: flutter test --no-pub
       - name: Build APK
         working-directory: frontend
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
       - uses: actions/upload-artifact@v4
         with:
           name: MarketPilot-Android-APK
@@ -46,6 +70,9 @@ jobs:
   windows:
     name: Windows desktop package
     runs-on: windows-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Install unzip required by Flutter SDK setup
@@ -59,6 +86,23 @@ jobs:
       - name: Generate Windows platform files
         working-directory: frontend
         run: flutter create --platforms=windows .
+      - name: Silence deprecated MSVC coroutine warning in notification plugin
+        working-directory: frontend
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          import re
+          path = Path("windows/CMakeLists.txt")
+          content = path.read_text()
+          definition = "add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)"
+          if definition not in content:
+              match = re.search(r"(?m)^project\([^\n]+\)", content)
+              if match is None:
+                  raise SystemExit("Flutter Windows CMake project declaration was not found")
+              content = content[:match.end()] + "\n\n" + definition + content[match.end():]
+          path.write_text(content)
+          '@ | python -
       - name: Install dependencies
         working-directory: frontend
         run: flutter pub get
@@ -70,7 +114,7 @@ jobs:
         run: flutter test --no-pub
       - name: Build Windows app
         working-directory: frontend
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define="SUPABASE_URL=$env:SUPABASE_URL" --dart-define="SUPABASE_ANON_KEY=$env:SUPABASE_ANON_KEY"
       - name: Package Windows portable build
         working-directory: frontend
         shell: pwsh

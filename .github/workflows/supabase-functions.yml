@@ -1,0 +1,24 @@
+name: Supabase Edge Function checks
+
+on:
+  pull_request:
+    branches: [development, main]
+  push:
+    branches: [development, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check market-data function
+        run: deno check supabase/functions/market-data/index.ts
+      - name: Type-check market-news function
+        run: deno check supabase/functions/market-news/index.ts
