@@ -2,19 +2,27 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
+import time
 from typing import Any
 
 import httpx
 
 BASE_URL = os.getenv("BINANCE_BASE_URL", "https://data-api.binance.vision/api/v3").rstrip("/")
-SYMBOLS = ("BTCUSDT", "ETHUSDT")
-INTERVALS = ("1m", "5m", "15m", "1h", "4h", "1d")
+DEFAULT_SYMBOLS = ("BTCUSDT", "ETHUSDT")
+INTERVALS = (
+    "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h",
+    "6h", "12h", "1d", "3d", "1w", "1M",
+)
+_SYMBOL_CACHE: list[dict[str, str]] | None = None
+_SYMBOL_CACHE_AT = 0.0
+_SYMBOL_CACHE_TTL_SECONDS = 900
 
 
 def validate_symbol(symbol: str) -> str:
-    symbol = symbol.upper()
-    if symbol not in SYMBOLS:
-        raise ValueError(f"Unsupported symbol. Allowed: {', '.join(SYMBOLS)}")
+    symbol = symbol.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{1,15}USDT", symbol):
+        raise ValueError("Use a Binance USDT-quoted trading pair, for example BTCUSDT")
     return symbol
 
 
@@ -29,6 +37,31 @@ async def _get(path: str, params: dict[str, Any]) -> Any:
         response = await client.get(f"{BASE_URL}{path}", params=params)
         response.raise_for_status()
         return response.json()
+
+
+async def fetch_symbols(query: str = "", limit: int = 30) -> list[dict[str, str]]:
+    global _SYMBOL_CACHE, _SYMBOL_CACHE_AT
+    now = time.monotonic()
+    if _SYMBOL_CACHE is None or now - _SYMBOL_CACHE_AT >= _SYMBOL_CACHE_TTL_SECONDS:
+        raw = await _get("/exchangeInfo", {})
+        _SYMBOL_CACHE = [
+            {
+                "symbol": item["symbol"],
+                "base_asset": item["baseAsset"],
+                "quote_asset": item["quoteAsset"],
+            }
+            for item in raw.get("symbols", [])
+            if item.get("status") == "TRADING" and item.get("quoteAsset") == "USDT"
+        ]
+        _SYMBOL_CACHE_AT = now
+
+    needle = query.strip().upper()
+    matches = [
+        item for item in (_SYMBOL_CACHE or [])
+        if not needle or needle in item["symbol"] or needle in item["base_asset"]
+    ]
+    safe_limit = max(1, min(int(limit), 100))
+    return matches[:safe_limit]
 
 
 async def fetch_ticker(symbol: str) -> dict[str, Any]:
@@ -47,13 +80,13 @@ async def fetch_ticker(symbol: str) -> dict[str, Any]:
 
 
 async def fetch_overview() -> list[dict[str, Any]]:
-    return list(await asyncio.gather(*(fetch_ticker(symbol) for symbol in SYMBOLS)))
+    return list(await asyncio.gather(*(fetch_ticker(symbol) for symbol in DEFAULT_SYMBOLS)))
 
 
 async def fetch_klines(symbol: str, interval: str, limit: int = 100) -> list[dict[str, Any]]:
     symbol = validate_symbol(symbol)
     interval = validate_interval(interval)
-    safe_limit = max(20, min(int(limit), 500))
+    safe_limit = max(20, min(int(limit), 1000))
     rows = await _get("/klines", {"symbol": symbol, "interval": interval, "limit": safe_limit})
     return [
         {
