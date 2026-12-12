@@ -75,7 +75,7 @@ These two values are public client configuration. RLS, authenticated Edge Functi
 ### MarketNewsAPI
 
 - Free access is limited to 50 requests/day and headlines can be delayed by 15 minutes.
-- The app checks news every three hours while the News page is open, to avoid exhausting a small free quota.
+- The dashboard and News page check headlines no more than once every three hours while open, to avoid exhausting a small free quota. The dashboard's sentiment is a keyword-based headline summary, not full-article AI analysis.
 - Pro is listed at $15/month for real-time REST/WebSocket access, but the provider's current terms do not permit commercial redistribution under that standard Pro plan. A separate commercial agreement is required for a public product.
 
 Provider plans, exchange entitlements and licensing can change. The app must show the source and data delay where provided.
