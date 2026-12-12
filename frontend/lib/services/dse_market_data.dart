@@ -36,6 +36,8 @@ class DseMarketData {
       'results',
       'securities',
       'instruments',
+      'items',
+      'list',
     ]);
     final bySymbol = <String, DseCompany>{};
     for (final item in rows) {
@@ -161,6 +163,12 @@ class DseMarketData {
     List<String> keys, [
     int depth = 0,
   ]) {
+    if (value is List) {
+      if (value.isNotEmpty && value.first is Map) {
+        return Map<String, dynamic>.from(value.first as Map);
+      }
+      return const {};
+    }
     if (value is! Map || depth > 4) return const {};
     final map = Map<String, dynamic>.from(value);
     if (_firstValue(map, const ['ltp', 'last_price', 'price', 'close']) != null) {
