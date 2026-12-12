@@ -935,10 +935,10 @@ class _DashboardPageState extends State<DashboardPage> {
                 Text(changeText, style: TextStyle(color: accent, fontWeight: FontWeight.w700)),
               ],
             ),
-            Text('\
+            Text('\$' + _formatPrice(market.lastPrice),
                 style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
             Text(
-              '24h range: \
+              '24h range: \$' + _formatPrice(market.low24h) + ' – \$' + _formatPrice(market.high24h),
               style: const TextStyle(color: Color(0xFF91A0B8), fontSize: 10),
             ),
           ],
