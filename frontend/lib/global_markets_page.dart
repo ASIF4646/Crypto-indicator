@@ -216,11 +216,19 @@ class _GlobalMarketsPageState extends State<GlobalMarketsPage> {
       case 'indices':
         return type.contains('index');
       case 'commodities':
-        return type.contains('commodity') || type.contains('commodities');
+        return type.contains('commodity') ||
+            type.contains('agricultural product') ||
+            type.contains('energy resource') ||
+            type.contains('industrial metal') ||
+            type.contains('livestock') ||
+            type.contains('precious metal');
       case 'funds':
-        return type.contains('fund');
+        return type.contains('fund') ||
+            type.contains('trust') ||
+            type == 'unit';
       case 'bonds':
-        return type.contains('bond') || type.contains('fixed income');
+        return type.contains('bond') && !type.contains('fund') ||
+            type.contains('fixed income');
       default:
         return false;
     }
