@@ -1684,10 +1684,10 @@ class _DashboardPageState extends State<DashboardPage> {
         : result.independentTestBlocks < 10
             ? 'UNVALIDATED ESTIMATE · only ' +
                 result.independentTestBlocks.toString() +
-                '/10 independent test windows'
+                '/10 non-overlapping test windows'
             : 'UNVALIDATED ESTIMATE · out-of-sample threshold not met';
     final performanceText = result.brierScore == null
-        ? 'No independent test window available'
+        ? 'No non-overlapping test window available'
         : 'Test accuracy ' + _percent(result.testAccuracy) +
             ' · Brier ' + _format(result.brierScore) +
             ' vs baseline ' + _format(result.baselineBrierScore) +
@@ -1708,7 +1708,7 @@ class _DashboardPageState extends State<DashboardPage> {
             '  |  Historical up avg +' + _format(result.expectedUpsidePct) +
             '%  |  down avg -' + _format(result.expectedDownsidePct) +
             '%\n' + performanceText +
-            ' · independent windows ' + result.independentTestBlocks.toString(),
+            ' · non-overlapping windows ' + result.independentTestBlocks.toString(),
       ),
       trailing: Icon(
         isValidated ? Icons.trending_up : Icons.warning_amber_rounded,
