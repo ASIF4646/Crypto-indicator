@@ -20,6 +20,13 @@ function validSymbol(value: unknown): value is string {
     /^[A-Za-z0-9:./_-]+$/.test(value);
 }
 
+function validSearchQuery(value: unknown): value is string {
+  return typeof value === "string" &&
+    value.trim().length > 0 &&
+    value.length <= 100 &&
+    !/[\\u0000-\\u001F\\u007F]/.test(value);
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return respond({ error: "method_not_allowed" }, 405);
@@ -76,8 +83,10 @@ Deno.serve(async (request) => {
   const url = new URL("https://api.twelvedata.com/" + endpointByAction[action]);
   if (action === "search") {
     const query = body.query;
-    if (!validSymbol(query)) return respond({ error: "invalid_query" }, 400);
-    url.searchParams.set("symbol", query);
+    if (!validSearchQuery(query)) return respond({ error: "invalid_query" }, 400);
+    url.searchParams.set("symbol", query.trim());
+    url.searchParams.set("outputsize", "50");
+    url.searchParams.set("show_plan", "true");
   } else {
     const symbol = body.symbol;
     if (!validSymbol(symbol)) return respond({ error: "invalid_symbol" }, 400);
