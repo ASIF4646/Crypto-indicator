@@ -428,12 +428,12 @@ class _DashboardPageState extends State<DashboardPage> {
     return (minutes / _intervalMinutes(interval)).ceil().clamp(1, 1000).toInt();
   }
 
-  List<String> get _availableChartIntervals => _chartIntervals
-      .where((interval) =>
-          (_chartRanges[_chartRange] ?? 1) * 24 * 60 /
-              _intervalMinutes(interval) <=
-          1000)
-      .toList();
+  List<String> get _availableChartIntervals => _chartIntervals.where((interval) {
+        final rangeMinutes = (_chartRanges[_chartRange] ?? 1) * 24 * 60;
+        final intervalMinutes = _intervalMinutes(interval);
+        final requiredBars = rangeMinutes / intervalMinutes;
+        return intervalMinutes <= rangeMinutes && requiredBars <= 1000;
+      }).toList();
 
   Future<void> _loadAvailableCoins() async {
     if (_coinListLoaded || _coinListLoading) return;
