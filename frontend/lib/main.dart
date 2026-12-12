@@ -411,6 +411,31 @@ class _DashboardPageState extends State<DashboardPage> {
     return null;
   }
 
+  int _intervalMinutes(String interval) => const {
+        '1m': 1,
+        '5m': 5,
+        '15m': 15,
+        '30m': 30,
+        '1h': 60,
+        '4h': 240,
+        '1d': 1440,
+        '1w': 10080,
+        '1M': 43200,
+      }[interval] ?? 60;
+
+  int _chartBarsFor(String interval) {
+    final days = _chartRanges[_chartRange] ?? 1;
+    final minutes = days * 24 * 60;
+    return (minutes / _intervalMinutes(interval)).ceil().clamp(1, 1000);
+  }
+
+  List<String> get _availableChartIntervals => _chartIntervals
+      .where((interval) =>
+          (_chartRanges[_chartRange] ?? 1) * 24 * 60 /
+              _intervalMinutes(interval) <=
+          1000)
+      .toList();
+
   Future<void> _loadAvailableCoins() async {
     if (_coinListLoaded || _coinListLoading) return;
     if (mounted) setState(() => _coinListLoading = true);
@@ -458,17 +483,60 @@ class _DashboardPageState extends State<DashboardPage> {
     String? symbol,
     String? interval,
     int limit = 100,
+    int? endTime,
   }) async {
-    final uri = Uri.parse(
-      _binanceBase + '/klines?symbol=' + (symbol ?? _symbol) +
-      '&interval=' + (interval ?? _interval) + '&limit=' + limit.toString(),
+    final uri = Uri.parse('$_binanceBase/klines').replace(
+      queryParameters: {
+        'symbol': symbol ?? _symbol,
+        'interval': interval ?? _interval,
+        'limit': limit.clamp(1, 1000).toString(),
+        if (endTime != null) 'endTime': endTime.toString(),
+      },
     );
-    final response = await http.get(uri).timeout(const Duration(seconds: 15));
+    final response = await http.get(uri).timeout(const Duration(seconds: 20));
     if (response.statusCode != 200) {
       throw Exception('Binance candles returned HTTP ' + response.statusCode.toString());
     }
     final rows = jsonDecode(response.body) as List<dynamic>;
-    return rows.map((row) => Candle.fromBinanceRow(row as List<dynamic>)).toList();
+    return rows
+        .whereType<List<dynamic>>()
+        .map(Candle.fromBinanceRow)
+        .toList()
+      ..sort((a, b) => a.openTime.compareTo(b.openTime));
+  }
+
+  /// Binance limits a klines response to 1,000 rows. Page backwards using
+  /// endTime so long daily/hourly horizons have enough genuine history.
+  Future<List<Candle>> _fetchHistoricalCandles({
+    required String symbol,
+    required String interval,
+    required int totalLimit,
+  }) async {
+    final byOpenTime = <int, Candle>{};
+    int? endTime;
+    while (byOpenTime.length < totalLimit) {
+      final pageLimit = (totalLimit - byOpenTime.length).clamp(1, 1000);
+      final page = await _fetchDirectCandles(
+        symbol: symbol,
+        interval: interval,
+        limit: pageLimit,
+        endTime: endTime,
+      );
+      if (page.isEmpty) break;
+      for (final candle in page) {
+        if (candle.openTime > 0) byOpenTime[candle.openTime] = candle;
+      }
+      final oldestOpenTime = page.first.openTime;
+      if (page.length < pageLimit || oldestOpenTime <= 0) break;
+      final nextEndTime = oldestOpenTime - 1;
+      if (nextEndTime == endTime) break;
+      endTime = nextEndTime;
+    }
+    final sorted = byOpenTime.values.toList()
+      ..sort((a, b) => a.openTime.compareTo(b.openTime));
+    return sorted.length <= totalLimit
+        ? sorted
+        : sorted.sublist(sorted.length - totalLimit);
   }
 
   Future<void> _refresh() async {
@@ -487,7 +555,10 @@ class _DashboardPageState extends State<DashboardPage> {
       }
       requestedSymbol = _symbol;
       final ticker = await _fetchDirectTicker(requestedSymbol);
-      final candles = await _fetchDirectCandles(symbol: requestedSymbol, limit: 100);
+      final candles = await _fetchDirectCandles(
+        symbol: requestedSymbol,
+        limit: _chartBarsFor(_interval),
+      );
       final technical = _calculateTechnical(candles);
 
       if (!mounted) return;
