@@ -15,6 +15,7 @@ import 'news_page.dart';
 import 'services/crypto_asset.dart';
 import 'services/forecast_engine.dart';
 import 'services/history_sync_service.dart';
+import 'services/market_sentiment.dart';
 import 'services/history_vault.dart';
 import 'services/notification_service.dart';
 import 'services/secure_auth_storage.dart';
@@ -72,6 +73,9 @@ class MarketTicker {
     required this.change24hPct,
     required this.high24h,
     required this.low24h,
+    this.baseVolume24h = 0,
+    this.quoteVolume24h = 0,
+    this.tradeCount24h = 0,
   });
 
   final String symbol;
@@ -79,6 +83,9 @@ class MarketTicker {
   final double change24hPct;
   final double high24h;
   final double low24h;
+  final double baseVolume24h;
+  final double quoteVolume24h;
+  final int tradeCount24h;
 
   factory MarketTicker.fromBackend(Map<String, dynamic> json) => MarketTicker(
         symbol: json['symbol'] as String,
@@ -86,6 +93,8 @@ class MarketTicker {
         change24hPct: (json['change_24h_pct'] as num).toDouble(),
         high24h: (json['high_24h'] as num).toDouble(),
         low24h: (json['low_24h'] as num).toDouble(),
+        baseVolume24h: (json['base_volume_24h'] as num?)?.toDouble() ?? 0,
+        quoteVolume24h: (json['quote_volume_24h'] as num?)?.toDouble() ?? 0,
       );
 
   factory MarketTicker.fromBinance(Map<String, dynamic> json) => MarketTicker(
@@ -94,6 +103,9 @@ class MarketTicker {
         change24hPct: double.parse(json['priceChangePercent'].toString()),
         high24h: double.parse(json['highPrice'].toString()),
         low24h: double.parse(json['lowPrice'].toString()),
+        baseVolume24h: double.tryParse(json['volume']?.toString() ?? '') ?? 0,
+        quoteVolume24h: double.tryParse(json['quoteVolume']?.toString() ?? '') ?? 0,
+        tradeCount24h: int.tryParse(json['count']?.toString() ?? '') ?? 0,
       );
 
   String get shortSymbol => symbol.endsWith('USDT')
@@ -103,13 +115,23 @@ class MarketTicker {
 }
 
 class Candle {
-  const Candle(this.open, this.high, this.low, this.close, this.volume);
+  const Candle(
+    this.open,
+    this.high,
+    this.low,
+    this.close,
+    this.volume, {
+    this.openTime = 0,
+    this.quoteVolume = 0,
+  });
 
   final double open;
   final double high;
   final double low;
   final double close;
   final double volume;
+  final int openTime;
+  final double quoteVolume;
 
   factory Candle.fromBackend(Map<String, dynamic> json) => Candle(
         (json['open'] as num).toDouble(),
@@ -117,6 +139,8 @@ class Candle {
         (json['low'] as num).toDouble(),
         (json['close'] as num).toDouble(),
         (json['volume'] as num).toDouble(),
+        openTime: (json['open_time'] as num?)?.toInt() ?? 0,
+        quoteVolume: (json['quote_volume'] as num?)?.toDouble() ?? 0,
       );
 
   factory Candle.fromBinanceRow(List<dynamic> row) => Candle(
@@ -125,6 +149,10 @@ class Candle {
         double.parse(row[3].toString()),
         double.parse(row[4].toString()),
         double.parse(row[5].toString()),
+        openTime: int.tryParse(row[0].toString()) ?? 0,
+        quoteVolume: row.length > 7
+            ? double.tryParse(row[7].toString()) ?? 0
+            : 0,
       );
 }
 
@@ -176,15 +204,21 @@ List<double?> _emaSeries(List<double> values, int period) {
 }
 
 Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
+  if (candles.isEmpty) return {};
   final closes = candles.map((item) => item.close).toList();
   final volumes = candles.map((item) => item.volume).toList();
   final ema20 = _ema(closes, 20);
   final ema50 = _ema(closes, 50);
+  final ema200 = _ema(closes, 200);
   var trend = 'insufficient_history';
   if (ema20 != null && ema50 != null) {
-    if (closes.last > ema20 && ema20 > ema50) {
+    if (ema200 != null && closes.last > ema20 && ema20 > ema50 && ema50 > ema200) {
       trend = 'bullish';
-    } else if (closes.last < ema20 && ema20 < ema50) {
+    } else if (ema200 != null && closes.last < ema20 && ema20 < ema50 && ema50 < ema200) {
+      trend = 'bearish';
+    } else if (ema200 == null && closes.last > ema20 && ema20 > ema50) {
+      trend = 'bullish';
+    } else if (ema200 == null && closes.last < ema20 && ema20 < ema50) {
       trend = 'bearish';
     } else {
       trend = 'neutral';
@@ -201,22 +235,96 @@ Map<String, dynamic> _calculateTechnical(List<Candle> candles) {
   }
   final signal = _ema(macdLine, 9);
   final latestMacd = macdLine.isEmpty ? null : macdLine.last;
-  final sampleCount = volumes.length < 20 ? volumes.length : 20;
-  final averageVolume = sampleCount == 0
+
+  final volumeWindow = candles.length > 20
+      ? candles.sublist(candles.length - 21, candles.length - 1)
+      : candles.take(candles.length - 1).toList();
+  final averageVolume = volumeWindow.isEmpty
       ? 0.0
-      : volumes.skip(volumes.length - sampleCount).reduce((a, b) => a + b) / sampleCount;
+      : volumeWindow.map((item) => item.volume).reduce((a, b) => a + b) /
+          volumeWindow.length;
+  final volumeRatio = averageVolume > 0 ? candles.last.volume / averageVolume : null;
+
+  final recent = candles.length > 50
+      ? candles.sublist(candles.length - 50)
+      : candles;
+  final support = recent.map((item) => item.low).reduce(math.min);
+  final resistance = recent.map((item) => item.high).reduce(math.max);
+
+  final trueRanges = <double>[];
+  final atrStart = math.max(1, candles.length - 14);
+  for (var i = atrStart; i < candles.length; i++) {
+    final previousClose = candles[i - 1].close;
+    trueRanges.add(math.max(
+      candles[i].high - candles[i].low,
+      math.max(
+        (candles[i].high - previousClose).abs(),
+        (candles[i].low - previousClose).abs(),
+      ),
+    ));
+  }
+  final atr14 = trueRanges.isEmpty
+      ? null
+      : trueRanges.reduce((a, b) => a + b) / trueRanges.length;
+
+  final bollingerWindow = closes.length > 20
+      ? closes.sublist(closes.length - 20)
+      : closes;
+  final bbMean = bollingerWindow.reduce((a, b) => a + b) / bollingerWindow.length;
+  final bbVariance = bollingerWindow
+          .map((value) => math.pow(value - bbMean, 2).toDouble())
+          .reduce((a, b) => a + b) /
+      bollingerWindow.length;
+  final bbDeviation = math.sqrt(bbVariance);
+  final bollingerUpper = bbMean + 2 * bbDeviation;
+  final bollingerLower = bbMean - 2 * bbDeviation;
+  final bollingerPosition = (bollingerUpper - bollingerLower).abs() < 1e-12
+      ? 0.5
+      : ((closes.last - bollingerLower) /
+              (bollingerUpper - bollingerLower))
+          .clamp(0.0, 1.0)
+          .toDouble();
+
+  var priceVolume = 0.0;
+  var totalVolume = 0.0;
+  for (final candle in candles) {
+    final typicalPrice = (candle.high + candle.low + candle.close) / 3;
+    priceVolume += typicalPrice * candle.volume;
+    totalVolume += candle.volume;
+  }
+  final rangeVwap = totalVolume > 0 ? priceVolume / totalVolume : null;
 
   return {
     'technical_trend': trend,
     'ema20': ema20,
     'ema50': ema50,
+    'ema200': ema200,
     'rsi14': _rsi(closes, 14),
-    'volume_ratio': averageVolume > 0 ? volumes.last / averageVolume : null,
+    'volume_ratio': volumeRatio,
+    'volume_trend': volumeRatio == null
+        ? 'unavailable'
+        : volumeRatio >= 1.5
+            ? 'high'
+            : volumeRatio <= 0.65
+                ? 'low'
+                : 'normal',
     'macd': {
       'line': latestMacd,
       'signal': signal,
-      'histogram': latestMacd != null && signal != null ? latestMacd - signal : null,
+      'histogram': latestMacd != null && signal != null
+          ? latestMacd - signal
+          : null,
     },
+    'atr14': atr14,
+    'atr14_pct': atr14 != null && closes.last > 0
+        ? atr14 / closes.last * 100
+        : null,
+    'bollinger_upper': bollingerUpper,
+    'bollinger_lower': bollingerLower,
+    'bollinger_position': bollingerPosition,
+    'range_vwap': rangeVwap,
+    'support_50': support,
+    'resistance_50': resistance,
   };
 }
 
