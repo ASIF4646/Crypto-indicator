@@ -118,7 +118,7 @@ jobs:
       - name: Package Windows portable build
         working-directory: frontend
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath MarketPilot-Windows-0.4.0.zip -Force
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath MarketPilot-Windows-0.4.1.zip -Force
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Create Windows installer
@@ -128,6 +128,6 @@ jobs:
         with:
           name: MarketPilot-Windows-Installer-and-Portable
           path: |
-            frontend/MarketPilot-Windows-0.4.0.zip
-            frontend/dist/MarketPilot-AI-Setup-0.4.0.exe
+            frontend/MarketPilot-Windows-0.4.1.zip
+            frontend/dist/MarketPilot-AI-Setup-0.4.1.exe
           if-no-files-found: error
