@@ -5,7 +5,7 @@ void main() {
   test('summarizes positive and negative market headlines', () {
     final result = MarketSentimentAnalyzer.analyze([
       {'title': 'Bitcoin rallies as ETF inflows surge'},
-      {'title': 'Exchange faces lawsuit after major hack'},
+      {'title': 'Exchange faces lawsuit after major hack and liquidation'},
     ]);
 
     expect(result.articleCount, 2);
