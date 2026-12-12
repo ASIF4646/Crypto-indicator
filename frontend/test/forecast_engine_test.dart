@@ -64,5 +64,6 @@ void main() {
     expect(result.brierScore, isNotNull);
     expect(result.baselineBrierScore, isNotNull);
     expect(result.testSamples, greaterThanOrEqualTo(30));
+    expect(result.independentTestBlocks, greaterThan(0));
   });
 }
