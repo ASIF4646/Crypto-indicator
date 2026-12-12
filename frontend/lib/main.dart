@@ -781,7 +781,14 @@ class _DashboardPageState extends State<DashboardPage> {
                 decoration: InputDecoration(
                   hintText: 'Search Bitcoin, Ethereum, SOL, Ripple…',
                   prefixIcon: const Icon(Icons.search),
-                  suffixIcon: const Icon(Icons.expand_more),
+                  suffixIcon: IconButton(
+                    tooltip: 'Clear search',
+                    onPressed: () {
+                      controller.clear();
+                      focusNode.requestFocus();
+                    },
+                    icon: const Icon(Icons.close),
+                  ),
                   filled: true,
                   fillColor: const Color(0xFF0E1728),
                   border: OutlineInputBorder(
