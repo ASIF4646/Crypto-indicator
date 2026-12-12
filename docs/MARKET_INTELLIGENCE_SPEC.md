@@ -165,7 +165,8 @@ The development branch currently contains:
 - Local and backend technical calculations: EMA/SMA, RSI, MACD, Bollinger Bands, ATR, stochastic, VWAP, OBV, relative volume, candlestick candidates and support/resistance. The backend additionally calculates ADX.
 - Multi-timeframe analysis across 15m, 1h, 4h and 1d, with a dashboard confirmation card.
 - Binance USDT-pair directory/search API and native interval support plus 10m/20m aggregation.
-- Prediction endpoint deliberately returns not_enabled_pending_validation.
+- Prediction endpoint deliberately returns not_enabled_pending_validation, but now defines the current spot reference, return-quantile, projected-price and threshold-probability response fields.
+- Pure return-quantile-to-price projection utility and unit tests are present; they do not create a forecast without a trained model.
 - News endpoint returns provider_not_configured.
 
 Not yet implemented in the current client/API:
