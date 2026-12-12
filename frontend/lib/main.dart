@@ -1558,7 +1558,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
           const Text(
-            'Price, RSI, EMA, MACD, candle structure, volatility, VWAP and volume are evaluated. The model is selected using validation data. Green = validated candidate; blue = unvalidated estimate; amber = insufficient history.',
+            'Price, RSI, EMA, MACD, candle structure, volatility, VWAP and volume are evaluated. Green = validated candidate; unvalidated estimates are text-labelled; amber = insufficient history.',
             style: TextStyle(color: Color(0xFF91A0B8), fontSize: 11, height: 1.4),
           ),
           if (_forecastError != null) ...[
@@ -1730,14 +1730,11 @@ class _DashboardPageState extends State<DashboardPage> {
             '%\n' + performanceText +
             ' · non-overlapping windows ' + result.independentTestBlocks.toString(),
       ),
-      // A weak but computable estimate is informational, not an app error.
-      // Reserve amber warnings for genuinely insufficient history above.
-      trailing: Icon(
-        isValidated ? Icons.trending_up : Icons.info_outline_rounded,
-        color: isValidated
-            ? const Color(0xFF43D6A0)
-            : const Color(0xFF8DB5FF),
-      ),
+      // Keep the row quiet unless the model passed validation.
+      // Unvalidated estimates remain explicitly labelled in the text above.
+      trailing: isValidated
+          ? const Icon(Icons.trending_up, color: Color(0xFF43D6A0))
+          : null,
     );
   }
 
